@@ -184,7 +184,7 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
     }
     _currentFPS = fps;
     if (fps == 0) {
-        pw_overlay_monitor_stop(); /* 0 pets or hidden: no cursor poll, no global monitor */
+        pw_overlay_monitor_stop(); /* 0 pets or hidden: no cursor poll */
         if (!_suspended) { dispatch_suspend(_timer); _suspended = YES; }
         _interval = 0;
         return;
@@ -197,7 +197,7 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
                                   (uint64_t)(interval * NSEC_PER_SEC), (uint64_t)(leeway * NSEC_PER_SEC));
     }
     /* cursor poll >= 4 Hz: piggyback on the sim tick when it is fast enough, else a dedicated 4 Hz poll */
-    pw_overlay_monitor_start(fps < 4);
+    pw_overlay_monitor_start(fps < 8);
     if (_suspended) { _lastTick = CACurrentMediaTime(); _suspended = NO; dispatch_resume(_timer); }
 }
 
@@ -431,7 +431,7 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
         if (p.bubble.visible) [p.bubble followRect:[p frameRect]];
     }
     pw_tx_flush();
-    if (_currentFPS >= 4) pw_overlay_poll(); /* poll timer is paused at these rates */
+    if (_currentFPS >= 8) pw_overlay_poll(); /* poll timer is paused at these rates */
     [self updateCadence];
     _tickNanos += clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0;
 }
@@ -501,13 +501,6 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
         if (cat->behavior != PB_FALL) [self enter:cat behavior:PB_SPECIAL duration:1.2];
         [self tossYarnFrom:cat];
     }
-}
-
-- (BOOL)anyTargetNear:(NSPoint)g margin:(double)m {
-    if (_yarn && fabs(g.x - _yarn->x) < m && fabs(g.y - _yarn->y) < m) return YES;
-    for (Pet *p in _pets)
-        if (NSPointInRect(g, NSInsetRect([p frameRect], -m, -m))) return YES;
-    return NO;
 }
 
 - (id)hitObjectAt:(NSPoint)g {

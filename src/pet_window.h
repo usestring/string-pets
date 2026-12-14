@@ -10,7 +10,6 @@ typedef enum { PB_FALL, PB_IDLE, PB_LOOK, PB_WALK, PB_SIT, PB_CHEER, PB_SLEEP, P
 
 @protocol PetInteractionDelegate <NSObject>
 - (id)hitObjectAt:(NSPoint)globalPoint; /* Pet, YarnBall or nil */
-- (BOOL)anyTargetNear:(NSPoint)globalPoint margin:(double)margin;
 - (void)petClicked:(Pet *)pet;
 - (void)petDoubleClicked:(Pet *)pet;
 - (void)petDragBegan:(Pet *)pet;
@@ -40,7 +39,7 @@ void pw_overlay_poll(void);
 /* Dedicated 4 Hz cursor poll (decoupled from the sim tick so sleeping/sitting pets take a click at
  * normal mouse speed). start: idempotent, resumes the poll. stop: suspends the poll, removes the
  * global monitor and makes every overlay click-through again. Engine calls stop whenever fps == 0. */
-void pw_overlay_monitor_start(BOOL ownTimer); /* ownTimer=NO: caller's >=4 Hz tick calls pw_overlay_poll() itself */
+void pw_overlay_monitor_start(BOOL ownTimer); /* ownTimer=NO: caller's >=8 FPS tick calls pw_overlay_poll() itself */
 void pw_overlay_monitor_stop(void);
 
 @interface Pet : NSObject {

@@ -57,10 +57,8 @@ static BOOL s_ignore[PW_MAX_SCREENS];
 static int s_n = 0;
 static BOOL s_mouseCaptured = NO; /* mouse down on a pet/yarn until mouse up */
 static NSPoint s_lastMouse = {-1e9, -1e9};
-static id s_globalMon = nil;
-#define PW_NEAR_MARGIN 400.0
-#define PW_POLL_SEC 0.25
-#define PW_POLL_LEEWAY_SEC 0.05
+#define PW_POLL_SEC 0.10
+#define PW_POLL_LEEWAY_SEC 0.025
 static dispatch_source_t s_pollTimer = nil;
 static BOOL s_pollRunning = NO;
 
@@ -221,8 +219,7 @@ void pw_overlay_rebuild(void) {
 void pw_overlay_setup(id<PetInteractionDelegate> delegate) {
     s_delegate = delegate;
     pw_overlay_rebuild();
-    /* Global mouse-moved monitor is installed lazily by pw_overlay_poll() only near pets.
-     * Local monitor only sees events aimed at our own overlay (i.e. while hovering a pet). */
+    /* No global monitor (costly SkyLight event stream). Hover is polled in-process; local monitor only sees events aimed at our own overlay (i.e. while hovering a pet), so leaving a pet re-ignores mouse events instantly. */
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved handler:^NSEvent *(NSEvent *e) { pw_overlay_update_hover(); return e; }];
 }
 
@@ -246,16 +243,7 @@ void pw_overlay_update_hover(void) {
     pw_hover_at(s_lastMouse);
 }
 void pw_overlay_poll(void) {
-    s_lastMouse = [NSEvent mouseLocation];
-    BOOL near = s_mouseCaptured || [s_delegate anyTargetNear:s_lastMouse margin:PW_NEAR_MARGIN];
-    if (near && !s_globalMon) {
-        s_globalMon = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskMouseMoved
-                                                             handler:^(NSEvent *e) { (void)e; pw_overlay_update_hover(); }];
-    } else if (!near && s_globalMon) {
-        [NSEvent removeMonitor:s_globalMon];
-        s_globalMon = nil;
-    }
-    pw_hover_at(s_lastMouse);
+    pw_overlay_update_hover();
 }
 void pw_overlay_monitor_start(BOOL ownTimer) {
     if (!s_pollTimer) {
@@ -276,7 +264,6 @@ void pw_overlay_monitor_start(BOOL ownTimer) {
 
 void pw_overlay_monitor_stop(void) {
     if (s_pollRunning) { dispatch_suspend(s_pollTimer); s_pollRunning = NO; }
-    if (s_globalMon) { [NSEvent removeMonitor:s_globalMon]; s_globalMon = nil; }
     s_mouseCaptured = NO;
     for (int i = 0; i < s_n; i++)
         if (!s_ignore[i]) { s_wins[i].ignoresMouseEvents = YES; s_ignore[i] = YES; }
