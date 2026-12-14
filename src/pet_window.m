@@ -71,10 +71,14 @@ static BOOL s_pollRunning = NO;
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+#define PW_DRAG_HIST 8
+typedef struct { NSPoint pt; NSTimeInterval t; } PWDragSample;
+
 @interface PetOverlayView : NSView {
     id _target;
-    NSPoint _grab, _lastLoc, _vel;
-    NSTimeInterval _lastT;
+    NSPoint _grab, _downLoc;
+    PWDragSample _hist[PW_DRAG_HIST];
+    int _histN, _histHead;
     BOOL _dragging;
     NSUInteger _clickGen;
 }
@@ -88,6 +92,28 @@ static BOOL s_pollRunning = NO;
     if (s_mouseCaptured) return self;
     return [s_delegate hitObjectAt:[NSEvent mouseLocation]] ? self : nil;
 }
+- (void)pushSample:(NSPoint)pt time:(NSTimeInterval)t {
+    _hist[_histHead] = (PWDragSample){ pt, t };
+    _histHead = (_histHead + 1) % PW_DRAG_HIST;
+    if (_histN < PW_DRAG_HIST) _histN++;
+}
+- (NSPoint)releaseVelocityAt:(NSTimeInterval)now {
+    if (_histN < 2) return NSZeroPoint;
+    int latestIdx = (_histHead + PW_DRAG_HIST - 1) % PW_DRAG_HIST;
+    PWDragSample latest = _hist[latestIdx];
+    /* if cursor paused > 75 ms before mouseUp, drop straight down instead of flinging */
+    if (now - latest.t > 0.075) return NSZeroPoint;
+    /* pick the oldest sample within an 80 ms window for smooth, spike-free toss velocity */
+    PWDragSample base = latest;
+    for (int i = 1; i < _histN; i++) {
+        PWDragSample s = _hist[(_histHead + PW_DRAG_HIST - 1 - i) % PW_DRAG_HIST];
+        if (latest.t - s.t > 0.085) break;
+        base = s;
+    }
+    double dt = latest.t - base.t;
+    if (dt < 0.012) return NSZeroPoint;
+    return NSMakePoint((latest.pt.x - base.pt.x) / dt, (latest.pt.y - base.pt.y) / dt);
+}
 - (void)mouseDown:(NSEvent *)e {
     NSPoint m = [NSEvent mouseLocation];
     _target = [s_delegate hitObjectAt:m];
@@ -99,23 +125,21 @@ static BOOL s_pollRunning = NO;
     } else {
         _grab = NSZeroPoint;
     }
-    _lastLoc = m; _lastT = e.timestamp; _vel = NSZeroPoint; _dragging = NO;
+    _downLoc = m; _histN = 0; _histHead = 0; _dragging = NO;
+    [self pushSample:m time:e.timestamp];
 }
 - (void)mouseDragged:(NSEvent *)e {
     if (!_target) return;
     NSPoint m = [NSEvent mouseLocation];
     BOOL isPet = [_target isKindOfClass:[Pet class]];
     if (!_dragging) {
-        if (hypot(m.x - _lastLoc.x, m.y - _lastLoc.y) < 3) return;
+        if (hypot(m.x - _downLoc.x, m.y - _downLoc.y) < 3) return;
         _dragging = YES;
+        _histN = 0; _histHead = 0;
+        [self pushSample:_downLoc time:e.timestamp];
         if (isPet) [s_delegate petDragBegan:_target];
     }
-    double dt = e.timestamp - _lastT;
-    if (dt > 0.004) {
-        NSPoint v = NSMakePoint((m.x - _lastLoc.x) / dt, (m.y - _lastLoc.y) / dt);
-        _vel = NSMakePoint(_vel.x * 0.4 + v.x * 0.6, _vel.y * 0.4 + v.y * 0.6);
-        _lastLoc = m; _lastT = e.timestamp;
-    }
+    [self pushSample:m time:e.timestamp];
     if (isPet) [s_delegate pet:_target draggedTo:NSMakePoint(m.x - _grab.x, m.y - _grab.y)];
     else [s_delegate yarnDraggedTo:m];
 }
@@ -124,7 +148,7 @@ static BOOL s_pollRunning = NO;
     id t = _target;
     _target = nil;
     if (!t) return;
-    NSPoint v = (e.timestamp - _lastT > 0.12) ? NSZeroPoint : _vel;
+    NSPoint v = [self releaseVelocityAt:e.timestamp];
     if (![t isKindOfClass:[Pet class]]) {
         [s_delegate yarnReleasedWithVelocity:v moved:_dragging];
         _dragging = NO;

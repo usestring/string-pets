@@ -70,7 +70,7 @@ case "$cmd" in
         echo "Restarted String Pets."
         ;;
     status)
-        ME="$(defaults read ai.string.pets MePetId 2>/dev/null || echo "(default: brian)")"
+        ME="$(defaults read ai.string.pets MePetId 2>/dev/null || echo "(default: rohit)")"
         echo "App:          $APP_PATH"
         echo "Personal pet: $ME"
         if [ -d "$INSTALL_HOME/.git" ]; then
@@ -90,7 +90,7 @@ case "$cmd" in
     me)
         require_app
         if [ $# -lt 2 ]; then
-            echo "Current personal pet: $(defaults read ai.string.pets MePetId 2>/dev/null || echo brian)"
+            echo "Current personal pet: $(defaults read ai.string.pets MePetId 2>/dev/null || echo rohit)"
             echo "Usage: string-pets me <pet-id>  (see 'string-pets list')"
             exit 0
         fi

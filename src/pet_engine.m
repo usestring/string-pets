@@ -20,7 +20,7 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
 - (instancetype)init {
     if ((self = [super init])) {
         _pets = [NSMutableArray array];
-        _scale = 3; _perching = YES; _cadence = PE_CADENCE_OCCASIONAL; _mePetId = @"brian";
+        _scale = 3; _perching = YES; _cadence = PE_CADENCE_OCCASIONAL; _mePetId = @"rohit";
         _timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
         __weak PetEngine *ws = self;
         dispatch_source_set_event_handler(_timer, ^{ [ws tick]; });
@@ -164,13 +164,13 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
     pw_tx_flush();
     double fps = 0;
     if (![self hidden] && _pets.count > 0) {
-        fps = 0.5;
-        if (_yarnMoving) fps = MAX(fps, (_yarn && [_yarn airborne]) ? 12 : 6);
+        fps = 1.0;
+        if (_yarnMoving) fps = MAX(fps, (_yarn && [_yarn airborne]) ? 24 : 12);
         for (Pet *p in _pets) {
             switch (p->behavior) {
-                case PB_DRAG: case PB_FALL: fps = MAX(fps, 12); break;
-                case PB_WALK: case PB_CHEER: case PB_SPECIAL: fps = MAX(fps, 6); break;
-                case PB_IDLE: case PB_SIT: case PB_LOOK: fps = MAX(fps, 1.5); break;
+                case PB_DRAG: case PB_FALL: fps = MAX(fps, 24); break;
+                case PB_WALK: case PB_CHEER: case PB_SPECIAL: fps = MAX(fps, 12); break;
+                case PB_IDLE: case PB_SIT: case PB_LOOK: fps = MAX(fps, 3); break;
                 case PB_SLEEP: break;
             }
         }
@@ -185,7 +185,7 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
     double interval = 1.0 / fps;
     if (interval != _interval) {
         _interval = interval;
-        double leeway = fps >= 12 ? 0.015 : fps >= 6 ? 0.035 : fps >= 1.5 ? 0.150 : 0.400;
+        double leeway = fps >= 24 ? 0.008 : fps >= 12 ? 0.015 : fps >= 3 ? 0.075 : 0.200;
         dispatch_source_set_timer(_timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(interval * NSEC_PER_SEC)),
                                   (uint64_t)(interval * NSEC_PER_SEC), (uint64_t)(leeway * NSEC_PER_SEC));
     }
@@ -264,19 +264,27 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
     p->stateTime -= dt;
     switch (p->behavior) {
         case PB_DRAG:
-            [p advanceAnim:dt fps:6];
+            [p advanceAnim:dt fps:10];
             return;
         case PB_FALL: {
+            double stepDt = MIN(dt, 0.05);
             double prevY = p->y;
-            p->vy -= 2200.0 * _scale / 3.0 * dt;
-            p->vx *= pow(0.7, dt);
-            p->x += p->vx * dt;
-            p->y += p->vy * dt;
-            if (p->x < minX) { p->x = minX; p->vx = fabs(p->vx) * 0.4; }
-            if (p->x > maxX) { p->x = maxX; p->vx = -fabs(p->vx) * 0.4; }
-            if (p->y > NSMaxY(vis) - sz.height) { p->y = NSMaxY(vis) - sz.height; p->vy = -fabs(p->vy) * 0.3; }
+            double g = 1800.0 * _scale / 3.0;
+            p->vy -= g * stepDt;
+            p->vx *= pow(0.65, stepDt);
+            p->x += p->vx * stepDt;
+            p->y += p->vy * stepDt;
+            if (fabs(p->vx) > 40) p->facingLeft = (p->vx < 0);
+            if (p->x < minX) { p->x = minX; p->vx = fabs(p->vx) * 0.45; }
+            if (p->x > maxX) { p->x = maxX; p->vx = -fabs(p->vx) * 0.45; }
+            double maxY = NSMaxY(vis) - sz.height;
+            if (p->y > maxY) {
+                p->y = maxY;
+                if (p->vy > 0) p->vy = -p->vy * 0.25;
+            }
             double top, pmin, pmax, floorY = NSMinY(vis);
-            if (_perching && p->vy < 0 && wp_find_landing(prevY, p->y, p->x + sz.width / 2, &top, &pmin, &pmax) && top > floorY) {
+            if (_perching && p->vy < 0 && wp_find_landing(prevY, p->y, p->x + sz.width / 2, &top, &pmin, &pmax) &&
+                top > floorY + 20 && top < NSMaxY(vis) - sz.height * 0.5) {
                 p->perched = YES; p->perchTop = top; p->perchMinX = pmin; p->perchMaxX = pmax; p->perchCheck = 10;
                 p->y = top; p->vx = p->vy = 0;
                 [self enter:p behavior:PB_SIT duration:frand(4, 10)];
@@ -284,7 +292,7 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
                 p->y = floorY; p->vx = p->vy = 0; p->perched = NO;
                 [self enter:p behavior:PB_IDLE duration:_benchMode ? 0 : frand(0.8, 2)];
             }
-            [p advanceAnim:dt fps:6];
+            [p advanceAnim:stepDt fps:10];
             return;
         }
         default: break;
@@ -327,16 +335,16 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
             }
             if (p->x <= minX) { p->x = minX; p->facingLeft = NO; }
             if (p->x >= maxX) { p->x = maxX; p->facingLeft = YES; }
-            [p advanceAnim:dt fps:6];
+            [p advanceAnim:dt fps:8];
             break;
         }
         case PB_LOOK:
-            [p advanceAnim:dt fps:2];
+            [p advanceAnim:dt fps:3];
             if (p->stateTime < 1.0 && p->stateTime + dt >= 1.0) p->facingLeft = !p->facingLeft;
             break;
-        case PB_CHEER: case PB_SPECIAL: [p advanceAnim:dt fps:6]; break;
-        case PB_SLEEP: [p advanceAnim:dt fps:0.5]; break;
-        default: [p advanceAnim:dt fps:2]; break;
+        case PB_CHEER: case PB_SPECIAL: [p advanceAnim:dt fps:8]; break;
+        case PB_SLEEP: [p advanceAnim:dt fps:1.0]; break;
+        default: [p advanceAnim:dt fps:3]; break;
     }
     if (p->stateTime <= 0) {
         if (p->behavior == PB_SLEEP) { p->quietTime = 0; [self enter:p behavior:PB_IDLE duration:2]; }
@@ -456,11 +464,13 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
 }
 
 - (void)pet:(Pet *)p dragEndedWithVelocity:(NSPoint)v {
-    double cap = 2400;
-    p->vx = MAX(-cap, MIN(cap, v.x));
-    p->vy = MAX(-cap, MIN(cap, v.y));
+    double capX = 1400, capY = 1600;
+    p->vx = MAX(-capX, MIN(capX, v.x));
+    p->vy = MAX(-capY, MIN(capY, v.y));
+    if (fabs(p->vx) > 40) p->facingLeft = (p->vx < 0);
     p->behavior = PB_FALL;
     p.anim = PET_ANIM_DRAG;
+    _lastTick = CACurrentMediaTime();
     wp_invalidate();
     [self updateCadence];
 }
@@ -511,9 +521,12 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
 - (void)yarnReleasedWithVelocity:(NSPoint)v moved:(BOOL)moved {
     if (!_yarn) return;
     _yarn->dragging = NO;
-    if (moved) [_yarn kick:v];
+    double cap = 1600;
+    NSPoint cv = NSMakePoint(MAX(-cap, MIN(cap, v.x)), MAX(-cap, MIN(cap, v.y)));
+    if (moved) [_yarn kick:cv];
     else [_yarn kick:NSMakePoint((arc4random_uniform(2) ? 1 : -1) * frand(150, 350), frand(250, 400))];
     _yarnMoving = YES;
+    _lastTick = CACurrentMediaTime();
     [self updateCadence];
 }
 

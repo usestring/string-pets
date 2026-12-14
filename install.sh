@@ -96,39 +96,10 @@ cp "$INSTALL_HOME/scripts/string-pets" "$BIN_DIR/string-pets"
 chmod +x "$BIN_DIR/string-pets"
 echo "==> Installed CLI: $BIN_DIR/string-pets"
 
-# 6. Auto-detect personal pet (`MePetId`) for "Cat + Me" preset
-detect_me() {
-    local email name gh_info candidates lower ids id
-    email="$(git config --global user.email 2>/dev/null || true)"
-    name="$(git config --global user.name 2>/dev/null || true)"
-    gh_info=""
-    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-        gh_info="$(gh api user --jq '[.login, .name, .email] | join(" ")' 2>/dev/null || true)"
-    fi
-    candidates="$email $name $gh_info ${USER:-}"
-    lower="$(printf '%s' "$candidates" | tr '[:upper:]' '[:lower:]')"
-    ids="rohit logan bruce robert tufayl dias sergiy ashbin jonathan brian arya josh yash laika ashish brenna mark"
-    for id in $ids; do
-        if printf '%s' "$lower" | grep -Eiq "(^|[^a-z])${id}([^a-z]|$)"; then
-            printf '%s' "$id"
-            return 0
-        fi
-    done
-    if printf '%s' "$lower" | grep -Eiq "(^|[^a-z])kram([^a-z]|$)"; then
-        printf 'mark'
-        return 0
-    fi
-    return 1
-}
-
+# 6. Personal pet (`MePetId`) defaults to rohit unless overridden with --me
 if [ -n "$ME_OVERRIDE" ]; then
     defaults write ai.string.pets MePetId "$ME_OVERRIDE"
     echo "==> Set personal pet: $ME_OVERRIDE"
-elif ! defaults read ai.string.pets MePetId >/dev/null 2>&1; then
-    if DETECTED="$(detect_me)"; then
-        defaults write ai.string.pets MePetId "$DETECTED"
-        echo "==> Auto-detected personal pet: $DETECTED (change anytime with: string-pets me <id>)"
-    fi
 fi
 
 # 7. Launch (unless --no-launch)

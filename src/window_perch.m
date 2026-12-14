@@ -22,9 +22,15 @@ static void wp_refresh(void) {
         if ([w[(id)kCGWindowLayer] intValue] != 0) continue;
         if ([w[(id)kCGWindowOwnerPID] intValue] == me) continue;
         if ([w[(id)kCGWindowAlpha] doubleValue] < 0.1) continue;
+        if (w[(id)kCGWindowIsOnscreen] && ![w[(id)kCGWindowIsOnscreen] boolValue]) continue;
+        NSString *owner = w[(id)kCGWindowOwnerName];
+        if (!owner || [owner isEqualToString:@"Window Server"] || [owner isEqualToString:@"Wallpaper"] ||
+            [owner isEqualToString:@"Dock"] || [owner isEqualToString:@"Control Center"] ||
+            [owner isEqualToString:@"Notification Center"] || [owner isEqualToString:@"SystemUIServer"] ||
+            [owner isEqualToString:@"Spotlight"]) continue;
         CGRect b;
         if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)w[(id)kCGWindowBounds], &b)) continue;
-        if (b.size.width < 80 || b.size.height < 40) continue;
+        if (b.size.width < 120 || b.size.height < 60) continue;
         s_rects[s_count++] = CGRectMake(b.origin.x, primaryH - b.origin.y - b.size.height, b.size.width, b.size.height);
     }
     CFRelease(list);
@@ -42,7 +48,7 @@ BOOL wp_find_landing(double prevY, double newY, double cx, double *top, double *
     for (int i = 0; i < s_count; i++) {
         double t = CGRectGetMaxY(s_rects[i]);
         if (prevY + 0.5 < t || newY > t) continue;
-        if (cx < CGRectGetMinX(s_rects[i]) + 4 || cx > CGRectGetMaxX(s_rects[i]) - 4) continue;
+        if (cx < CGRectGetMinX(s_rects[i]) + 16 || cx > CGRectGetMaxX(s_rects[i]) - 16) continue;
         if (wp_occluded(i, cx, t + 1)) continue;
         if (!found || t > *top) {
             *top = t;

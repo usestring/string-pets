@@ -100,7 +100,7 @@ static const MBGroup kGroups[] = {
 
     NSMenuItem *squadItem = [m addItemWithTitle:@"Squad Presets" action:nil keyEquivalent:@""];
     NSMenu *squad = [[NSMenu alloc] init];
-    NSString *me = _engine.mePetId ?: @"brian";
+    NSString *me = _engine.mePetId ?: @"rohit";
     NSArray *presets = @[
         @[ @"String Cat Only", @[ @"string-cat" ] ],
         @[ @"Cat + Me", @[ @"string-cat", me ] ],

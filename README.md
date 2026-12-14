@@ -4,13 +4,13 @@ Ultra-lightweight native macOS desktop pets for the String team: **String Cat** 
 
 Pure Objective-C/C (AppKit + QuartzCore). Zero Electron, zero WebView, zero runtime dependencies.
 
-- **CPU:** `0.18%` walking · `0.08%` asleep · `0.0%` when screen is locked
-- **Memory:** `9.5 MB` (2 pets) · `11.7 MB` (all 18 pets at once)
+- **CPU:** `0.30%` walking (12 FPS) · `0.12%` idle (3 FPS) · `0.08%` asleep (1 FPS) · `0.0%` when screen is locked
+- **Memory:** `9.6 MB` (2 pets) · `11.7 MB` (all 18 pets at once)
 - **App size:** `~140 KB` zipped (`arm64` + `x86_64` universal)
 
 ## Install (macOS 11+)
 
-One command — compiles locally in ~1 second (no Gatekeeper warnings, no `sudo`) and auto-detects your personal teammate sprite:
+One command — compiles locally in ~1 second (no Gatekeeper warnings, no `sudo`) and launches String Cat + Rohit by default:
 
 ```bash
 gh api repos/usestring/string-pets/contents/install.sh -H "Accept: application/vnd.github.raw" | bash
@@ -24,7 +24,7 @@ If a teammate asks you to install or update **String Pets**, run:
 gh api repos/usestring/string-pets/contents/install.sh -H "Accept: application/vnd.github.raw" | bash
 ```
 
-This installs `~/Applications/StringPets.app` and the `string-pets` CLI, sets `MePetId` automatically from git/GitHub identity, runs `--selftest`, and launches the app in the menu bar.
+This installs `~/Applications/StringPets.app` and the `string-pets` CLI, runs `--selftest`, and launches the app in the menu bar (String Cat + Rohit by default; change with `string-pets me <id>`).
 
 ## CLI
 

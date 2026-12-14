@@ -51,7 +51,7 @@ static int selftest(void) {
     if (self.bench > 0) {
         NSMutableArray *ids = [NSMutableArray arrayWithObject:@"string-cat"];
         /* default bench squad: String Cat + 1 teammate; `--pet all` or several --pet flags bench a bigger squad */
-        if (self.cliPets.count == 0) [ids addObject:@"brian"];
+        if (self.cliPets.count == 0) [ids addObject:@"rohit"];
         for (NSString *pid in self.cliPets) if (![ids containsObject:pid]) [ids addObject:pid];
         [self.engine setActivePets:ids];
     } else if (self.cliPets.count) {
