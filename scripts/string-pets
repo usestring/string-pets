@@ -106,7 +106,8 @@ case "$cmd" in
         fi
         ;;
     update)
-        if [ -x "$INSTALL_HOME/install.sh" ]; then
+        if [ -d "$INSTALL_HOME/.git" ]; then
+            git -C "$INSTALL_HOME" pull --ff-only
             exec bash "$INSTALL_HOME/install.sh" "${@:2}"
         elif command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
             gh api "repos/$REPO/contents/install.sh" -H "Accept: application/vnd.github.raw" | bash -s -- "${@:2}"
