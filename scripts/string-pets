@@ -1,0 +1,143 @@
+#!/bin/bash
+# string-pets — CLI wrapper for String Pets (macOS desktop pets).
+set -euo pipefail
+
+INSTALL_HOME="${STRING_PETS_HOME:-$HOME/.local/share/string-pets}"
+APP_DIR="${STRING_PETS_APP_DIR:-$HOME/Applications}"
+APP_PATH="$APP_DIR/StringPets.app"
+APP_BIN="$APP_PATH/Contents/MacOS/StringPets"
+REPO="${STRING_PETS_REPO:-usestring/string-pets}"
+
+usage() {
+    cat <<'EOF'
+Usage: string-pets [command | flags]
+
+Commands:
+  start                Launch String Pets in the menu bar (default)
+  stop | quit          Quit running String Pets
+  restart              Restart String Pets
+  status               Show running status, CPU/RAM, and configured personal pet
+  list                 List all 18 available pets
+  me <pet-id>          Set your personal pet for the "Cat + Me" preset
+  update               Pull latest changes from usestring/string-pets and rebuild
+  uninstall            Remove StringPets.app, CLI, and local clone
+
+Direct app flags (passed through to StringPets):
+  --pet <id|all>       Launch with specific pet(s) (repeatable), e.g. --pet all
+  --scale <2|3|4>      Set pixel scale (2x, 3x, or 4x)
+  --bench <seconds>    Run headless steady-state resource benchmark
+  --selftest           Verify all 18 sprites and quote banks
+  --list               List all 18 pets
+EOF
+}
+
+require_app() {
+    if [ ! -x "$APP_BIN" ]; then
+        echo "error: $APP_PATH is not installed." >&2
+        echo "Install with: gh api repos/$REPO/contents/install.sh -H \"Accept: application/vnd.github.raw\" | bash" >&2
+        exit 1
+    fi
+}
+
+cmd="${1:-start}"
+case "$cmd" in
+    -h|--help|help)
+        usage
+        exit 0
+        ;;
+    start)
+        require_app
+        if pgrep -x StringPets >/dev/null 2>&1; then
+            echo "String Pets is already running (look for the cat icon in your menu bar)."
+        else
+            open "$APP_PATH"
+            echo "Launched String Pets (look for the cat icon in your menu bar)."
+        fi
+        ;;
+    stop|quit)
+        if pgrep -x StringPets >/dev/null 2>&1; then
+            pkill -x StringPets
+            echo "Stopped String Pets."
+        else
+            echo "String Pets is not running."
+        fi
+        ;;
+    restart)
+        require_app
+        pkill -x StringPets >/dev/null 2>&1 || true
+        sleep 0.3
+        open "$APP_PATH"
+        echo "Restarted String Pets."
+        ;;
+    status)
+        ME="$(defaults read ai.string.pets MePetId 2>/dev/null || echo "(default: brian)")"
+        echo "App:          $APP_PATH"
+        echo "Personal pet: $ME"
+        if [ -d "$INSTALL_HOME/.git" ]; then
+            echo "Revision:     $(git -C "$INSTALL_HOME" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+        fi
+        if PID="$(pgrep -x StringPets 2>/dev/null | head -n 1)" && [ -n "$PID" ]; then
+            STATS="$(ps -p "$PID" -o %cpu=,rss= | awk '{printf "%.1f%% CPU, %.1f MB RSS", $1, $2/1024}')"
+            echo "State:        running (pid $PID, $STATS)"
+        else
+            echo "State:        stopped"
+        fi
+        ;;
+    list|--list)
+        require_app
+        exec "$APP_BIN" --list
+        ;;
+    me)
+        require_app
+        if [ $# -lt 2 ]; then
+            echo "Current personal pet: $(defaults read ai.string.pets MePetId 2>/dev/null || echo brian)"
+            echo "Usage: string-pets me <pet-id>  (see 'string-pets list')"
+            exit 0
+        fi
+        TARGET="$2"
+        if ! "$APP_BIN" --list | awk '{print $1}' | grep -Fxq "$TARGET"; then
+            echo "error: unknown pet id '$TARGET'. Run 'string-pets list' to see valid ids." >&2
+            exit 2
+        fi
+        defaults write ai.string.pets MePetId "$TARGET"
+        echo "Personal pet set to: $TARGET"
+        if pgrep -x StringPets >/dev/null 2>&1; then
+            echo "Run 'string-pets restart' (or pick 'Cat + Me' in the menu bar) to apply."
+        fi
+        ;;
+    update)
+        if [ -x "$INSTALL_HOME/install.sh" ]; then
+            exec bash "$INSTALL_HOME/install.sh" "${@:2}"
+        elif command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+            gh api "repos/$REPO/contents/install.sh" -H "Accept: application/vnd.github.raw" | bash -s -- "${@:2}"
+        else
+            curl -fsSL "https://raw.githubusercontent.com/$REPO/main/install.sh" | bash -s -- "${@:2}"
+        fi
+        ;;
+    uninstall)
+        pkill -x StringPets >/dev/null 2>&1 || true
+        rm -rf "$APP_PATH" "$INSTALL_HOME"
+        defaults delete ai.string.pets >/dev/null 2>&1 || true
+        SELF="$(command -v string-pets 2>/dev/null || true)"
+        if [ -n "$SELF" ] && [ -f "$SELF" ]; then
+            rm -f "$SELF"
+        fi
+        echo "Uninstalled String Pets."
+        ;;
+    --selftest|--bench)
+        require_app
+        exec "$APP_BIN" "$@"
+        ;;
+    --pet|--scale)
+        require_app
+        pkill -x StringPets >/dev/null 2>&1 || true
+        sleep 0.2
+        nohup "$APP_BIN" "$@" >/dev/null 2>&1 &
+        echo "Launched String Pets with: $*"
+        ;;
+    *)
+        echo "error: unknown command '$cmd'" >&2
+        usage >&2
+        exit 2
+        ;;
+esac

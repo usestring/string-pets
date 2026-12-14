@@ -1,0 +1,61 @@
+# String Pets
+
+Ultra-lightweight native macOS desktop pets for the String team: **String Cat** (with its yarn ball) plus all 17 teammates in handcrafted pixel art.
+
+Pure Objective-C/C (AppKit + QuartzCore). Zero Electron, zero WebView, zero runtime dependencies.
+
+- **CPU:** `0.18%` walking · `0.08%` asleep · `0.0%` when screen is locked
+- **Memory:** `9.5 MB` (2 pets) · `11.7 MB` (all 18 pets at once)
+- **App size:** `~140 KB` zipped (`arm64` + `x86_64` universal)
+
+## Install (macOS 11+)
+
+One command — compiles locally in ~1 second (no Gatekeeper warnings, no `sudo`) and auto-detects your personal teammate sprite:
+
+```bash
+gh api repos/usestring/string-pets/contents/install.sh -H "Accept: application/vnd.github.raw" | bash
+```
+
+### For AI Agents (Claude Code, Codex, Antigravity, etc.)
+
+If a teammate asks you to install or update **String Pets**, run:
+
+```bash
+gh api repos/usestring/string-pets/contents/install.sh -H "Accept: application/vnd.github.raw" | bash
+```
+
+This installs `~/Applications/StringPets.app` and the `string-pets` CLI, sets `MePetId` automatically from git/GitHub identity, runs `--selftest`, and launches the app in the menu bar.
+
+## CLI
+
+```bash
+string-pets                     # launch in the menu bar
+string-pets list                # list all 18 pets
+string-pets me <pet-id>         # set your personal pet for "Cat + Me"
+string-pets --pet all           # spawn all 18 pets (Full Chaos)
+string-pets --pet string-cat --pet logan --scale 3
+string-pets status              # show PID, live CPU/RAM, and personal pet
+string-pets update              # pull latest sprites/quotes and rebuild
+string-pets stop                # quit cleanly
+string-pets uninstall           # remove app, CLI, and local clone
+```
+
+## Controls
+
+- **Menu bar cat icon:** toggle pets, squad presets (`String Cat Only`, `Cat + Me`, `Founders`, `Engineering`, `Growth`, `Full Chaos`), Toss Yarn Ball, Encourage Now, scale (`2x`/`3x`/`4x`), encouragement cadence, window perching, Quiet/Focus mode, and live CPU/RAM/FPS readout.
+- **Click** a pet to cheer + get a line of encouragement (or cat noises from String Cat).
+- **Double-click** for its special move (String Cat bats the yarn ball).
+- **Drag & toss** a pet onto the Dock floor or onto the top edge of any window.
+- **Right-click** a pet for quick actions (Encourage, Nap/Wake, Toss Yarn, Switch Pet, Dismiss).
+
+## Develop
+
+```bash
+make package          # builds dist/StringPets.app (universal arm64 + x86_64, ad-hoc signed)
+./build/StringPets --selftest
+./build/StringPets --bench 5 --bench-mode walk   # also idle, sleep, auto
+```
+
+- Sprites live in `art/gen_core_team.py` and `art/gen_growth_team.py` (compile to `src/sprites_*.c`).
+- Encouragement lines live in `src/pet_quotes.c` (12 lines per pet; cat noises for String Cat).
+- Launch video pipeline lives in `video/` (`python3 export_assets.py && python3 gen_audio.py && bun render.mjs`).
