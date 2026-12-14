@@ -31,6 +31,7 @@
         _tail.allowsEdgeAntialiasing = NO;
         _tail.edgeAntialiasingMask = 0;
         _tail.actions = noAnim;
+        _tail.opacity = 0.75; /* subtle speed-trail, never a hard stub */
         _tail.hidden = YES;
         _ballLayer = [CALayer layer];
         _ballLayer.magnificationFilter = kCAFilterNearest;
@@ -55,6 +56,7 @@
     _box.bounds = CGRectMake(0, 0, W, W);
     _ballLayer.frame = CGRectMake(m, m, b, b);
     _tail.bounds = CGRectMake(0, 0, m + b / 2, scale);
+    _tail.cornerRadius = scale * 0.5;
     _tail.position = CGPointMake(W / 2, W / 2);
     _dirty = YES;
 }
@@ -108,7 +110,7 @@
     double step = 2.0 * _scale;
     if (_roll >= step) { _frame = (_frame + (vx >= 0 ? 1 : 3) * (int)(_roll / step)) % 4; _roll = fmod(_roll, step); }
     double sp = hypot(vx, vy);
-    _tailOn = sp > 10;
+    _tailOn = sp > 45; /* resting/slow ball stays pure pixel art */
     if (_tailOn) _tailAngle = round(atan2(-vy, -vx) / (M_PI / 4)) * (M_PI / 4); /* 8 pixel-art directions */
     return sp > 0.5 || y > floor + 0.5;
 }

@@ -549,210 +549,242 @@ person("jonathan", ("#1E1A1C", "#100D0F", "#3E3538"), SKIN_BROWN, ("#E2725B", "#
        beard_x=7, beard_y=9)
 
 # ----------------------------------------------------------------------------- string cat
-CAT_PAL = {"k": "#141824", "f": "#212A3E", "c": "#1D4ED8", "B": "#2E97FA", "l": "#6EC1FF", "w": "#F4F7FC",
-           "n": "#F09AB4", "e": "#FFD166", "z": "#141824", "Z": "#141824", "*": "#6EC1FF", "y": "#0647D4",
-           "Y": "#8CC8FF"}
+# Chibi blue-black kitty: obsidian-navy base (f), slate-blue sheen (m), cobalt tabby marks (c),
+# pink inner ears (p) & nose (n), big amber eyes (e/g) with crisp white catchlights (w).
+CAT_PAL = {"k": "#141824", "f": "#1A2138", "m": "#2A3B63", "c": "#1D4ED8", "B": "#2E97FA", "l": "#6EC1FF",
+           "w": "#F4F7FC", "n": "#F09AB4", "p": "#F4A6C1", "e": "#FFD166", "g": "#F2A93B",
+           "z": "#141824", "Z": "#141824", "*": "#6EC1FF"}
+
+# 13x10 round chibi head (ears rows 0-2). Eyes 2x3 at cols 2-3 / 9-10, rows 4-6.
+CAT_HEAD = [
+    "..c.......c..",
+    ".cpm.....mpc.",
+    ".mppmmcmmppm.",
+    "fmmmmmcmmmmmf",
+    "fffmmmmmmmfff",
+    "fffffffffffff",
+    "fffffffffffff",
+    "fpfffwnwfffpf",
+    ".ffffwwwffff.",
+    "...ffffffff..",
+]
+CAT_EYES = {
+    "open": ["we", "ee", "gg"],
+    "wide": ["ww", "we", "ee"],
+}
 
 
 def cat_head(cv, x, y, eyes="open", mouth=False):
-    """Cute 11x8 cat head with symmetric ears, crisp 2x2 golden eyes w/ sparkle, white muzzle & pink nose."""
-    cv.mask(x, y - 2, [
-        ".cc.....cc.",
-        ".cnc...cnc.",
-        ".ffBfffBff.",
-        "fffffBfffff",
-        "fffffffffff",
-        "fffffffffff",
-        "fffwwwwwfff",
-        ".ffwwnwwff.",
-        "..fwwwwwf..",
-    ])
-    # Symmetric 2x2 eyes at x+2..3 and x+7..8, rows y+2..y+3 (3px gap over muzzle/nose!)
-    left_ex, right_ex = x + 2, x + 7
-    if eyes == "open":
-        for ex in (left_ex, right_ex):
-            cv.put(ex, y + 2, "w"); cv.put(ex + 1, y + 2, "k")
-            cv.put(ex, y + 3, "e"); cv.put(ex + 1, y + 3, "k")
-    elif eyes == "closed":
-        for ex in (left_ex, right_ex):
-            cv.put(ex, y + 3, "k"); cv.put(ex + 1, y + 3, "k")
-    elif eyes == "happy":
-        for ex in (left_ex, right_ex):
-            cv.put(ex, y + 3, "k"); cv.put(ex + 1, y + 2, "e")
-            cv.put(ex + 1, y + 3, "k")
-        cv.put(left_ex, y + 2, "e")
-        cv.put(right_ex, y + 2, "e")
-        # Crisp happy ^ ^ squint: bright gold top arc over dark lash
-        cv.put(left_ex, y + 2, "e"); cv.put(left_ex + 1, y + 2, "e")
-        cv.put(left_ex, y + 3, "k"); cv.put(left_ex + 1, y + 3, "f")
-        cv.put(right_ex, y + 2, "e"); cv.put(right_ex + 1, y + 2, "e")
-        cv.put(right_ex, y + 3, "f"); cv.put(right_ex + 1, y + 3, "k")
-    elif eyes == "wide":
-        for ex in (left_ex, right_ex):
-            cv.put(ex, y + 2, "w"); cv.put(ex + 1, y + 2, "e")
-            cv.put(ex, y + 3, "e"); cv.put(ex + 1, y + 3, "k")
-    if mouth:
-        cv.put(x + 5, y + 6, "n")
+    cv.mask(x, y, CAT_HEAD)
+    if eyes in CAT_EYES:
+        rows = CAT_EYES[eyes]
+        for ex in (x + 3, x + 8):
+            for j, r in enumerate(rows):
+                for i, c in enumerate(r):
+                    cv.put(ex + i, y + 4 + j, c)
+    elif eyes == "happy":  # ^ ^
+        for ex in (x + 1, x + 8):
+            cv.put(ex, y + 6, "e"); cv.put(ex + 1, y + 5, "e"); cv.put(ex + 2, y + 5, "e"); cv.put(ex + 3, y + 6, "e")
+    elif eyes == "closed":  # peaceful u u
+        for ex in (x + 1, x + 8):
+            cv.put(ex, y + 5, "m"); cv.put(ex + 1, y + 6, "l"); cv.put(ex + 2, y + 6, "l"); cv.put(ex + 3, y + 5, "m")
+    if mouth:  # tiny open meow
+        cv.put(x + 6, y + 8, "k")
 
 
-def cat_body(cv, x, y, w=12, h=5):
-    cv.rect(x, y, x + w - 1, y + h - 1, "f")
-    cv.rect(x + 1, y, x + w - 2, y, "c")
-    for i in range(2, w - 2, 3):
-        cv.put(x + i, y + 1, "B")
-    cv.put(x, y, "."); cv.put(x, y + h - 1, ".")
-    cv.rect(x + w - 3, y + 2, x + w - 1, y + h - 1, "w")  # chest fluff
-
-
-def cat_leg(cv, x, top, bottom):
-    for yy in range(top, bottom):
-        cv.put(x, yy, "f"); cv.put(x + 1, yy, "f")
-    cv.put(x, bottom, "w"); cv.put(x + 1, bottom, "w")
-
-
-def cat_tail(cv, pts):
+def cat_tail(cv, pts, tip=2):
     for i, (x, y) in enumerate(pts):
-        cv.put(x, y, "w" if i >= len(pts) - 2 else ("c" if i % 3 == 1 else "f"))
+        cv.put(x, y, "w" if i >= len(pts) - tip else ("m" if i % 3 == 1 else "f"))
 
 
-TAIL_UP = [(5, 15), (4, 14), (3, 13), (3, 12), (3, 11), (4, 10), (4, 9)]
-TAIL_CURL = [(5, 15), (4, 14), (3, 13), (3, 12), (3, 11), (4, 10), (5, 9), (6, 9)]
-TAIL_SWISH = [(5, 15), (4, 15), (3, 14), (2, 13), (2, 12), (1, 11), (1, 10)]
-TAIL_LOW = [(5, 17), (4, 18), (3, 19), (3, 20), (4, 21), (5, 21)]
+def finish(cv, fx):
+    cv.dx = cv.dy = 0
+    for p in fx:
+        cv.effect(*p)
+    return cv.outline()
 
 
-def cat_stand(eyes="open", legset=0, tail=TAIL_UP, head_dy=0, gdy=0, fx=(), mouth=False, yarn=None):
+def sparkle_fx(x, y):
+    return [(x, y - 1, "*"), (x - 1, y, "*"), (x, y, "*"), (x + 1, y, "*"), (x, y + 1, "*")]
+
+
+# ---- sitting-pretty kitty (front view): head cols 7-19 rows 1-10, body rows 11-22
+SIT_BODY = [
+    "...fffffffff...",
+    "..fmmfwwwfmmf..",
+    "..mmfwwwwwfmm..",
+    ".fmmfwwwwwfmmf.",
+    ".fmffwwwwwffmf.",
+    ".fmfffwwwfffmf.",
+    "ffmmfffwfffmmff",
+    "fmffkffkffkffmf",
+    "fmffkffkffkffmf",
+    "ffffkffkffkffff",
+    "fffffwwkwwfffff",
+    ".ffffwwkwwffff.",
+]
+SIT_TAIL = [(20, 21), (21, 22), (22, 22), (23, 21), (24, 20), (24, 19), (23, 18)]
+SIT_TAIL2 = [(20, 21), (21, 22), (22, 22), (23, 21), (24, 20), (25, 19), (25, 18)]
+
+
+def cat_sit(eyes="open", tail=SIT_TAIL, fx=(), paws_up=False, gdy=0, mouth=False):
     cv = Canvas(28, 24)
     cv.dy = gdy
     cat_tail(cv, tail)
-    cat_body(cv, 6, 14, 13, 5)
-    L = {0: [(7, 19, 21), (10, 19, 21), (14, 19, 21), (17, 19, 21)],
-         1: [(6, 19, 20), (10, 19, 21), (13, 19, 21), (18, 19, 20)],
-         2: [(8, 19, 21), (9, 19, 20), (15, 19, 21), (16, 19, 20)],
-         3: [(7, 19, 21), (11, 19, 20), (14, 19, 20), (18, 19, 21)]}[legset]
-    for x, t, b in L:
-        cat_leg(cv, x, t, b)
-    cat_head(cv, 15, 7 + head_dy, eyes, mouth)
-    if yarn:
-        yarn(cv)
-    cv.dy = 0
-    for p in fx:
-        cv.effect(*p)
-    return cv.outline()
+    cv.mask(6, 11, SIT_BODY)
+    if paws_up:
+        cv.rect(11, 21, 15, 22, "f"); cv.put(13, 21, "k"); cv.put(13, 22, "k")
+        for x, y in [(8, 13), (7, 12), (6, 11), (5, 10)]:
+            cv.put(x, y, "m")
+        cv.rect(4, 8, 5, 9, "w")
+        for x, y in [(18, 13), (19, 12), (20, 11), (21, 10)]:
+            cv.put(x, y, "m")
+        cv.rect(21, 8, 22, 9, "w")
+    cat_head(cv, 7, 1, eyes, mouth)
+    return finish(cv, fx)
 
 
-def cat_sit(eyes="open", tail=TAIL_LOW, fx=(), paws_up=False, gdy=0, mouth=False):
+# ---- side-view trot (faces right): body cols 4-17, head cols 14-26
+SIDE_BODY = [
+    "...mmmmmmmmm..",
+    ".mmmmmmmmmmmm.",
+    "mmmmmmmmmmmmmf",
+    "ffffffffffffff",
+    "ffffffffffffwf",
+    "fffffffffffwwf",
+    ".ffffffffffwf.",
+    "..ffffffffff..",
+]
+TAIL_UP = [(4, 14), (3, 13), (2, 12), (2, 11), (2, 10), (3, 9), (4, 8)]
+TAIL_SWAY = [(4, 14), (3, 13), (3, 12), (2, 11), (2, 10), (2, 9), (3, 8)]
+TAIL_CURL = [(4, 14), (3, 13), (2, 12), (2, 11), (2, 10), (3, 9), (4, 9), (5, 10)]
+TAIL_WIGGLE = [(4, 15), (3, 14), (3, 13), (4, 12), (4, 11), (3, 10), (3, 9)]
+
+# (x, bottom) for back-far, back-near, front-far, front-near
+LEGSETS = {
+    0: [(7, 22), (9, 22), (13, 22), (15, 22)],
+    1: [(5, 22), (9, 22), (12, 22), (16, 22)],
+    2: [(7, 21), (8, 22), (13, 22), (14, 21)],
+    3: [(9, 22), (5, 22), (16, 22), (12, 22)],
+    4: [(8, 22), (7, 21), (14, 21), (13, 22)],
+    5: [(6, 20), (9, 20), (13, 20), (16, 20)],  # tucked mid-hop
+}
+
+
+def cat_walk(legset=0, tail=TAIL_UP, eyes="open", gdy=0, mouth=False, fx=(), crouch=0, bat=False):
     cv = Canvas(28, 24)
     cv.dy = gdy
-    cat_tail(cv, [(x + 4, y) for x, y in tail])
-    # upright body: haunch + chest
-    cv.mask(9, 12, [
-        "..cccccc...",
-        ".fBfffffw..",
-        "fffffffwww.",
-        "ffBffffwww.",
-        "fffffffwww.",
-        "ffffffffww.",
-        "fffffffffff",
-        "ffffffffwwf",
-        ".ffffffwwww",
-        ".fffffwwww.",
-    ])
-    if paws_up:
-        for x, y in [(19, 10), (20, 9), (20, 8)]:
-            cv.put(x, y, "f")
-        cv.put(21, 8, "w"); cv.put(21, 7, "w")
-        for x, y in [(13, 10), (12, 9), (12, 8)]:
-            cv.put(x, y, "f")
-        cv.put(11, 8, "w"); cv.put(11, 7, "w")
-    cat_head(cv, 11, 5, eyes, mouth)
-    cv.dy = 0
-    for p in fx:
-        cv.effect(*p)
-    return cv.outline()
+    cat_tail(cv, [(x, y + crouch) for x, y in tail])
+    top = 12 + crouch
+    cv.mask(4, top, SIDE_BODY)
+    leg_top = top + len(SIDE_BODY)
+    for i, (x, b) in enumerate(LEGSETS[legset]):
+        if bat and i == 3:
+            continue
+        col = "m" if i % 2 else "f"
+        for yy in range(leg_top - 1, b):
+            cv.put(x, yy, col); cv.put(x + 1, yy, col)
+        cv.put(x, b, "w"); cv.put(x + 1, b, "w")
+    if bat:  # raised front white paw swiping forward
+        for x, y in [(16, 19), (17, 19), (18, 18), (19, 18), (20, 17), (21, 17), (22, 16)]:
+            cv.put(x, y, "m")
+        cv.rect(23, 15, 24, 16, "w")
+    cat_head(cv, 14, 3 + crouch, eyes, mouth)
+    return finish(cv, fx)
+
+
+# ---- cinnamon-roll sleeping loaf
+LOAF = [
+    "....mmmmmmmmm.....",
+    "..mmmcmmmcmmmm....",
+    ".mmmmmmmmmmmmmm...",
+    "fffmmffffffffff...",
+    "ffmfffffffffff....",
+    "fmffmmmffffff.....",
+    "fmfmfffmfffff.....",
+    ".fmfmmfmffff......",
+    "..ffffffffffff....",
+]
 
 
 def cat_sleep(fx):
     cv = Canvas(28, 24)
-    cv.mask(4, 14, [
-        "....cccccccccc......",
-        "..cfBffffBfffffc....",
-        ".ffffffffffffffff...",
-        "fffffffffffffffffff.",
-        "ffffffffffffffffffff",
-        "fffwwfffffffffffffff",
-        "wwwwffffffffffffffff",
-        ".wwfffffffffffffwww.",
-    ])
-    # head resting on the right, tucked neatly with symmetric closed eyes
-    cv.mask(14, 12, [
-        ".cc.....cc.",
-        ".cnc...cnc.",
-        ".fffffffff.",
-        "fffffffffff",
-        "ffkkfffkkff",
-        "fffwwwwwfff",
-        ".ffwwnwwff.",
-    ])
-    out = cv
-    for p in fx:
-        out.effect(*p)
-    return out.outline()
+    cv.mask(3, 14, LOAF)
+    cat_tail(cv, [(4, 22), (5, 22), (6, 22), (7, 22), (8, 22), (9, 22), (10, 22), (11, 22), (12, 22), (13, 22)], tip=3)
+    cat_head(cv, 12, 11, "closed")
+    cv.rect(16, 21, 17, 21, "w"); cv.rect(20, 21, 21, 21, "w")  # tucked paws under chin
+    cv.rect(15, 22, 22, 22, "f"); cv.rect(16, 22, 17, 22, "w"); cv.rect(20, 22, 21, 22, "w")
+    return finish(cv, fx)
+
+
+# ---- scruff-held dangling kitty
+DRAG_BODY = [
+    "..fffff..",
+    ".mmwwwmm.",
+    "fmmwwwmmf",
+    "fmmmwmmmf",
+    "fmmmmmmmf",
+    "fffffffff",
+    ".fffffff.",
+    ".fffffff.",
+    "..fffff..",
+]
 
 
 def cat_drag(kick):
     cv = Canvas(28, 24)
-    cat_head(cv, 9, 3, "wide", True)
-    cv.mask(10, 11, [
-        ".fffffff.",
-        "ffBffffwf",
-        "fffffwwwf",
-        "ffBffwwwf",
-        "fffffwwff",
-        "ffffffff.",
-        ".ffffff..",
-    ])
-    # dangling paws
-    a, b = (20, 19) if kick else (19, 20)
-    cat_leg(cv, 10, 18, a); cat_leg(cv, 16, 18, b)
-    cv.put(8, 12, "f"); cv.put(7, 13, "w")
-    cv.put(20, 12, "f"); cv.put(21, 13, "w")
-    cat_tail(cv, [(13, 18), (13, 19), (12, 20), (12, 21)] if kick else [(14, 18), (14, 19), (15, 20), (15, 21)])
-    return cv.outline()
+    cat_tail(cv, [(17, 17), (18, 18), (19, 19), (19, 20), (20, 21)] if kick else
+             [(17, 17), (18, 18), (18, 19), (17, 20), (17, 21)])
+    cv.mask(9, 10, DRAG_BODY)
+    for x, y in [(8, 12), (7, 13)]:
+        cv.put(x, y, "m")
+    cv.rect(6, 14, 7, 14, "w")
+    for x, y in [(18, 12), (19, 13)]:
+        cv.put(x, y, "m")
+    cv.rect(19, 14, 20, 14, "w")
+    a, b = (20, 21) if kick else (21, 20)
+    for x, bot in ((10, a), (15, b)):
+        for yy in range(19, bot):
+            cv.put(x, yy, "f"); cv.put(x + 1, yy, "f")
+        cv.put(x, bot, "w"); cv.put(x + 1, bot, "w")
+    cat_head(cv, 7, 1, "wide", True)
+    return finish(cv, [])
 
 
-def yarn_at(x, y):
-    def f(cv):
-        cv.mask(x, y, [".yy.", "yYBy", "yBYy", ".yy."])
-        cv.put(x - 1, y + 3, "B")
-    return f
-
+Z_SMALL = [(23, 8, "z"), (24, 8, "z"), (24, 9, "z"), (23, 10, "z"), (24, 10, "z")]
+Z_BIG = [(24, 3, "Z"), (25, 3, "Z"), (26, 3, "Z"), (25, 4, "Z"), (24, 5, "Z"), (25, 5, "Z"), (26, 5, "Z")]
 
 cat_anims = {
-    "idle": [cat_sit(tail=TAIL_LOW), cat_sit(eyes="closed", tail=[(x + 1, y) for x, y in TAIL_LOW])],
-    "walk": [cat_stand(legset=1, tail=TAIL_UP), cat_stand(legset=2, tail=TAIL_SWISH, gdy=-1),
-             cat_stand(legset=3, tail=TAIL_CURL), cat_stand(legset=2, tail=TAIL_SWISH, gdy=-1)],
-    "sit": [cat_sit(eyes="happy", mouth=True), cat_sit(eyes="happy", tail=[(x + 1, y - 1) for x, y in TAIL_LOW])],
-    "cheer": [cat_sit(eyes="happy", paws_up=True, mouth=True, fx=[(24, 3, "*"), (23, 4, "*"), (25, 4, "*"), (24, 5, "*")]),
-              cat_sit(eyes="happy", paws_up=True, gdy=-2, mouth=True, fx=[(6, 2, "*"), (8, 2, "*"), (6, 3, "*"), (7, 3, "*"), (8, 3, "*"), (7, 4, "*")])],
-    "sleep": [cat_sleep([(21, 8, "z"), (22, 8, "z"), (22, 9, "z"), (21, 10, "z"), (22, 10, "z")]),
-              cat_sleep([(21, 8, "z"), (22, 8, "z"), (22, 9, "z"), (21, 10, "z"), (22, 10, "z"),
-                         (24, 3, "Z"), (25, 3, "Z"), (26, 3, "Z"), (25, 4, "Z"), (24, 5, "Z"), (25, 5, "Z"), (26, 5, "Z")])],
+    "idle": [cat_sit(), cat_sit(eyes="closed", tail=SIT_TAIL2)],
+    "walk": [cat_walk(1, TAIL_UP), cat_walk(2, TAIL_SWAY, gdy=-1),
+             cat_walk(3, TAIL_CURL), cat_walk(4, TAIL_SWAY, gdy=-1)],
+    "sit": [cat_sit(eyes="happy", mouth=True), cat_sit(eyes="happy", tail=SIT_TAIL2)],
+    "cheer": [cat_sit(eyes="happy", paws_up=True, mouth=True, fx=sparkle_fx(25, 4)),
+              cat_sit(eyes="happy", paws_up=True, gdy=-1, mouth=True, fx=sparkle_fx(2, 3))],
+    "sleep": [cat_sleep(Z_SMALL), cat_sleep(Z_SMALL + Z_BIG)],
     "drag": [cat_drag(False), cat_drag(True)],
-    "special": [cat_stand(legset=0, tail=TAIL_SWISH, head_dy=2, eyes="wide", gdy=0, yarn=yarn_at(23, 17)),
-                cat_stand(legset=0, tail=TAIL_UP, head_dy=1, eyes="wide", gdy=0, yarn=yarn_at(23, 17)),
-                cat_stand(legset=1, tail=TAIL_CURL, eyes="wide", gdy=-2),
-                cat_stand(legset=0, tail=TAIL_UP, eyes="happy", mouth=True, yarn=yarn_at(23, 15),
-                          fx=[(27, 13, "*"), (26, 12, "*")])],
+    # playful pounce for batting the real physics YarnBall (never draws its own yarn)
+    "special": [cat_walk(0, TAIL_WIGGLE, eyes="wide", crouch=2),
+                cat_walk(0, TAIL_UP, eyes="wide", crouch=2, bat=True),
+                cat_walk(5, TAIL_CURL, eyes="happy", gdy=-2, mouth=True),
+                cat_walk(0, TAIL_UP, eyes="happy", mouth=True, fx=sparkle_fx(26, 10))],
 }
 
 YARN_PAL = {"k": "#0F172A", "y": "#0647D4", "B": "#2E97FA", "Y": "#8CC8FF"}
-YARN = [
-    ["..kkkk..", ".kyBByk.", "kyBYyByk", "kBYyBYyk", "kyyBYyBk", "kByYyByk", ".kyyBkk.", "..kkkkB."],
-    ["..kkkk..", ".kByyBk.", "kyYByyBk", "kyBYByyk", "kBByYByk", "kyBYyyYk", ".kByyBk.", "..kkkkkB"],
-    ["..kkkk..", ".kyByyk.", "kBYyyBYk", "kyyBYyyk", "kYByyBYk", "kyyBYyBk", ".kkByyk.", ".Bkkkk.."],
-    ["..kkkk..", ".kBYyyk.", "kByyBYyk", "kyBYyyBk", "kyyByYBk", "kBYyyByk", ".kyBByk.", "B.kkkk.."],
-]
+YARN_MASK = ["..kkkk..", ".k....k.", "k......k", "k......k", "k......k", "k......k", ".k....k.", "..kkkk.."]
+YARN_INSIDE = [(2, 5), (1, 6), (0, 7), (0, 7), (0, 7), (0, 7), (1, 6), (2, 5)]  # inclusive x-span per row
+
+
+def yarn_frame(f):
+    """Clean symmetric circle; diagonal wound strands rotate one step per frame. Nothing outside the outline."""
+    rows = []
+    for y, (x0, x1) in enumerate(YARN_INSIDE):
+        rows.append("".join("." if x < x0 or x > x1 else
+                            ("k" if x in (x0, x1) or y in (0, 7) else "yBYB"[(x + y + f) % 4]) for x in range(8)))
+    return rows
+
+
+YARN = [yarn_frame(f) for f in range(4)]
 
 
 def main():
