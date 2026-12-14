@@ -4,6 +4,13 @@
 #import "window_perch.h"
 #import <QuartzCore/QuartzCore.h>
 
+static NSString *first_name(const PetDefinition *def) {
+    NSString *n = @(def->display_name);
+    if (def->is_mascot) return n;
+    NSRange r = [n rangeOfString:@" "];
+    return r.location == NSNotFound ? n : [n substringToIndex:r.location];
+}
+
 static double frand(double a, double b) { return a + (b - a) * (arc4random_uniform(1000000) / 1000000.0); }
 
 @implementation PetEngine {
@@ -541,22 +548,31 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
 
 - (NSMenu *)menuForPet:(Pet *)p {
     NSMenu *m = [[NSMenu alloc] initWithTitle:@""];
-    NSMenuItem *h = [[NSMenuItem alloc] initWithTitle:@(p->def->display_name) action:nil keyEquivalent:@""];
+    NSMenuItem *h = [[NSMenuItem alloc] initWithTitle:first_name(p->def) action:nil keyEquivalent:@""];
     h.enabled = NO;
     [m addItem:h];
     [m addItem:[self item:@"Encourage me" action:@selector(menuEncourage:) pet:p]];
     [m addItem:[self item:(p->behavior == PB_SLEEP ? @"Wake up" : @"Nap") action:@selector(menuNap:) pet:p]];
     if (p->def->is_mascot) [m addItem:[self item:@"Toss Yarn" action:@selector(menuToss:) pet:p]];
+    NSMenuItem *ad = [[NSMenuItem alloc] initWithTitle:@"Add Pet" action:nil keyEquivalent:@""];
+    NSMenu *am = [[NSMenu alloc] initWithTitle:@""];
     NSMenuItem *sw = [[NSMenuItem alloc] initWithTitle:@"Switch Pet" action:nil keyEquivalent:@""];
     NSMenu *sm = [[NSMenu alloc] initWithTitle:@""];
     for (size_t i = 0; i < g_all_pets_count; i++) {
         NSString *pid = @(g_all_pets[i].id);
         if ([self isActive:pid]) continue;
-        NSMenuItem *it = [self item:@(g_all_pets[i].display_name) action:@selector(menuSwitch:) pet:p];
+        NSMenuItem *it = [self item:first_name(&g_all_pets[i]) action:@selector(menuSwitch:) pet:p];
         it.toolTip = pid;
         [sm addItem:it];
+        NSMenuItem *ai = [self item:first_name(&g_all_pets[i]) action:@selector(menuAdd:) pet:p];
+        ai.toolTip = pid;
+        [am addItem:ai];
     }
+    ad.submenu = am;
+    ad.enabled = am.numberOfItems > 0;
+    [m addItem:ad];
     sw.submenu = sm;
+    sw.enabled = sm.numberOfItems > 0;
     [m addItem:sw];
     [m addItem:NSMenuItem.separatorItem];
     [m addItem:[self item:@"Dismiss" action:@selector(menuDismiss:) pet:p]];
@@ -572,6 +588,10 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
 }
 - (void)menuToss:(NSMenuItem *)i { (void)i; [self tossYarn]; }
 - (void)menuDismiss:(NSMenuItem *)i { [self removePet:i.representedObject]; }
+- (void)menuAdd:(NSMenuItem *)i {
+    [self addPet:i.toolTip at:[self spawnPoint]];
+    [self savePreferences];
+}
 - (void)menuSwitch:(NSMenuItem *)i {
     Pet *p = i.representedObject;
     NSPoint o = NSMakePoint(p->x, p->y);

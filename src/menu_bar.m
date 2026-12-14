@@ -1,6 +1,13 @@
 #import "menu_bar.h"
 #import "resource_monitor.h"
 
+static NSString *first_name(const PetDefinition *def) {
+    NSString *n = @(def->display_name);
+    if (def->is_mascot) return n;
+    NSRange r = [n rangeOfString:@" "];
+    return r.location == NSNotFound ? n : [n substringToIndex:r.location];
+}
+
 static const char *kCatIcon[16] = {
     "................", "................", "..#.........#...", "..##.......##...",
     "..###.....###...", "..###########...", "..#..###..###...", "..#.#.##.#.##...",
@@ -91,7 +98,7 @@ static const MBGroup kGroups[] = {
             const PetDefinition *def = pet_find_by_id(kGroups[g].ids[k]);
             if (!def) continue;
             NSString *pid = @(def->id);
-            NSMenuItem *it = [self add:pets title:[NSString stringWithFormat:@"  %s", def->display_name]
+            NSMenuItem *it = [self add:pets title:[NSString stringWithFormat:@"  %@", first_name(def)]
                                 action:@selector(togglePet:) obj:pid state:[_engine isActive:pid]];
             it.toolTip = @(def->role);
         }
