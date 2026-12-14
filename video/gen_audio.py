@@ -1,157 +1,190 @@
 #!/usr/bin/env python3
-"""Pure-stdlib soundtrack synth for the String Pets launch video -> out/soundtrack.wav (43.0s)."""
+"""Pure-stdlib soundbed for the String Pets launch film -> out/soundtrack.wav (29.0s).
+
+Warm Rhodes-like chords + soft marimba, a light pulse, soft pops on the three panel
+entrances (10.2 / 12.6 / 15.0s), a gentle swell into the optimization beat, and a
+clean resolve at 29.0s. Sine/FM voices only (no square waves).
+"""
 import math
 import os
 import random
 import struct
 import wave
 
-SR = 32000
-DUR = 43.0
+SR = 44100
+DUR = 29.0
 N = int(SR * DUR)
 L = [0.0] * N
-random.seed(7)
-BPM = 96
-BEAT = 60.0 / BPM
-BAR = BEAT * 4
+Rch = [0.0] * N
+random.seed(11)
+TAU = 2 * math.pi
 
 
 def midi(n):
     return 440.0 * 2 ** ((n - 69) / 12)
 
 
-def add(t0, dur, fn, gain):
+def add(t0, dur, fn, gain, pan=0.0):
     s0 = int(t0 * SR)
-    n = int(dur * SR)
-    for i in range(n):
+    gl, gr = gain * (1 - pan) ** 0.5 * 0.71 * 1.41, gain * (1 + pan) ** 0.5 * 0.71 * 1.41
+    for i in range(int(dur * SR)):
         j = s0 + i
         if 0 <= j < N:
-            L[j] += gain * fn(i / SR)
+            v = fn(i / SR)
+            L[j] += gl * v
+            Rch[j] += gr * v
 
 
-def tri(ph):
-    x = ph % 1.0
-    return 4 * x - 1 if x < 0.5 else 3 - 4 * x
+def rhodes(note, t0, dur, gain, pan=0.0):
+    f = midi(note)
 
-
-def pad(freq, t0, dur, gain):
     def fn(t):
-        env = min(1.0, t / 0.5) * min(1.0, (dur - t) / 0.6)
-        return env * (0.7 * math.sin(2 * math.pi * freq * t) + 0.3 * tri(freq * 1.002 * t))
-    add(t0, dur, fn, gain)
+        env = min(1.0, t / 0.006) * math.exp(-1.1 * t) * min(1.0, (dur - t) / 0.25)
+        mod = math.sin(TAU * f * t) * 1.2 * math.exp(-6 * t)          # soft FM bark on the attack
+        trem = 1 + 0.06 * math.sin(TAU * 4.5 * t)
+        return env * trem * (math.sin(TAU * f * t + mod) + 0.18 * math.sin(TAU * 2 * f * t))
+    add(t0, dur, fn, gain, pan)
 
 
-def pluck(freq, t0, gain, dec=5.0):
+def marimba(note, t0, gain, pan=0.0):
+    f = midi(note)
+
     def fn(t):
-        return math.exp(-dec * t) * min(1.0, t / 0.004) * (0.8 * tri(freq * t) + 0.2 * math.sin(4 * math.pi * freq * t))
-    add(t0, 0.8, fn, gain)
+        return min(1.0, t / 0.002) * (math.exp(-7 * t) * math.sin(TAU * f * t) + 0.25 * math.exp(-22 * t) * math.sin(TAU * 3.93 * f * t))
+    add(t0, 0.9, fn, gain, pan)
 
 
-def bass(freq, t0, dur, gain):
+def pad(note, t0, dur, gain, pan=0.0, att=1.2):
+    f = midi(note)
+
     def fn(t):
-        env = min(1.0, t / 0.01) * math.exp(-1.6 * t) * min(1.0, (dur - t) / 0.05)
-        return env * (math.sin(2 * math.pi * freq * t) + 0.25 * math.sin(4 * math.pi * freq * t))
-    add(t0, dur, fn, gain)
+        env = min(1.0, t / att) * min(1.0, (dur - t) / 1.0)
+        return env * (0.6 * math.sin(TAU * f * t) + 0.4 * math.sin(TAU * f * 1.003 * t + 0.4 * math.sin(TAU * 0.3 * t)))
+    add(t0, dur, fn, gain, pan)
 
 
-def kick(t0, gain):
+def thump(t0, gain):
     def fn(t):
-        f = 45 + 90 * math.exp(-28 * t)
-        return math.exp(-9 * t) * math.sin(2 * math.pi * f * t)
+        fr = 52 + 60 * math.exp(-30 * t)
+        return math.exp(-11 * t) * math.sin(TAU * fr * t)
     add(t0, 0.35, fn, gain)
 
 
-def noise_hit(t0, dur, gain, dec, lp=0.25):
+def tick(t0, gain, pan=0.0):
     state = [0.0]
 
     def fn(t):
-        state[0] += lp * (random.uniform(-1, 1) - state[0])
-        return math.exp(-dec * t) * state[0]
-    add(t0, dur, fn, gain)
+        n = random.uniform(-1, 1)
+        state[0] = n - state[0] * 0.6   # bright-ish, very short
+        return math.exp(-70 * t) * state[0]
+    add(t0, 0.06, fn, gain, pan)
 
 
-def boing(t0, gain=0.35):
+def pop(t0, note, gain):
+    f = midi(note)
+
     def fn(t):
-        f = 220 + 260 * (1 - math.exp(-10 * t)) + 30 * math.sin(2 * math.pi * 14 * t)
-        return math.exp(-5 * t) * math.sin(2 * math.pi * f * t)
-    add(t0, 0.6, fn, gain)
+        fr = f * (1 + 0.6 * math.exp(-40 * t))
+        return min(1.0, t / 0.002) * math.exp(-14 * t) * math.sin(TAU * fr * t)
+    add(t0, 0.4, fn, gain)
+    marimba(note + 12, t0 + 0.01, gain * 0.45)
 
 
-def pop(t0, gain=0.35):
-    def fn(t):
-        f = 600 + 900 * math.exp(-40 * t)
-        return math.exp(-28 * t) * math.sin(2 * math.pi * f * t)
-    add(t0, 0.2, fn, gain)
+BPM = 96
+BEAT = 60.0 / BPM
+# Fmaj9 – Am7 – Dm9 – Bbmaj7(#11) ; root offsets in MIDI
+PROG = [
+    (41, [57, 60, 64, 67]),   # F  : A C E G
+    (45, [55, 60, 64, 67]),   # Am7: G C E G
+    (38, [57, 60, 64, 65]),   # Dm9: A C E F
+    (46, [57, 62, 65, 69]),   # Bbmaj7
+]
+BAR = BEAT * 4
 
+# --- Beat 1 + 2 (0–10): sparse Rhodes, marimba motif for the chase ---
+t = 0.0
+bar = 0
+while t < 19.5:
+    root, ch = PROG[bar % 4]
+    for k, n in enumerate(ch):
+        rhodes(n, t + k * 0.012, BAR, 0.055 if t < 4 else 0.065, pan=(k - 1.5) * 0.25)
+    rhodes(root + 12, t, BAR, 0.05)
+    t += BAR
+    bar += 1
 
-def chime(t0, root=84, gain=0.22):
-    for k, iv in enumerate((0, 7, 12)):
-        f = midi(root + iv)
-        add(t0 + k * 0.05, 1.6, lambda t, f=f: math.exp(-3 * t) * (math.sin(2 * math.pi * f * t) + 0.3 * math.sin(2 * math.pi * 2.01 * f * t)), gain)
+motif = [72, 76, 79, 76, 77, 76, 72, 74]
+for i in range(16):
+    s = 0.25 + i * BEAT / 2
+    if s < 4.0:
+        marimba(motif[i % 8], s, 0.11, pan=0.3 * math.sin(i))
+marimba(84, 2.0, 0.12)   # the bat
 
+# light pulse from beat 2 onward
+s = 4.0
+while s < 19.4:
+    thump(s, 0.16)
+    tick(s + BEAT / 2, 0.035, pan=0.3)
+    s += BEAT
+# team arrives / title lands
+marimba(79, 5.2, 0.12)
+marimba(84, 5.2 + BEAT / 2, 0.10)
 
-def swish(t0, gain=0.12):
-    noise_hit(t0, 0.22, gain, 14, 0.5)
-    pluck(midi(79), t0, gain * 0.9, 12)
+# --- Beat 3 panel pops ---
+for s, n in ((10.2, 72), (12.6, 76), (15.0, 79)):
+    pop(s, n, 0.22)
+# a playful arpeggio line under the panels
+arp = [72, 76, 79, 84, 79, 76]
+i = 0
+s = 10.2
+while s < 19.3:
+    marimba(arp[i % len(arp)], s, 0.06, pan=-0.4 + 0.8 * ((i % 6) / 5))
+    s += BEAT
+    i += 1
 
+# --- Beat 4 (19.5–24.8): calm swell, lower register ---
+for n, p in ((38, 0.0), (50, -0.2), (57, 0.2), (60, -0.1), (64, 0.1), (69, 0.0)):
+    pad(n, 19.3, 5.8, 0.06, pan=p, att=1.6)
+for k, s in enumerate((20.45, 20.67, 20.89)):
+    marimba((74, 77, 81)[k], s, 0.08)
+s = 21.0
+while s < 24.6:
+    thump(s, 0.08)
+    s += BEAT * 2
 
-# --- music: Cmaj7 - Am7 - Fmaj7 - G6, warm & soft ---
-CHORDS = [(48, [60, 64, 67, 71]), (45, [57, 60, 64, 67]), (41, [57, 60, 65, 69]), (43, [59, 62, 67, 64])]
-bars = int(math.ceil(DUR / BAR))
-for b in range(bars):
-    t = b * BAR
-    root, notes = CHORDS[b % 4]
-    for n in notes:
-        pad(midi(n), t, BAR + 0.3, 0.035)
-    bass(midi(root), t, BEAT * 1.5, 0.22)
-    bass(midi(root), t + BEAT * 2, BEAT * 1.5, 0.18)
-    bass(midi(root + 7), t + BEAT * 3.5, BEAT * 0.5, 0.12)
-    if t > 1.5:  # groove enters after the intro roll
-        for k in range(4):
-            if k in (0, 2):
-                kick(t + k * BEAT, 0.42)
-            else:
-                noise_hit(t + k * BEAT, 0.25, 0.10, 18, 0.35)
-            noise_hit(t + k * BEAT + BEAT / 2, 0.06, 0.035, 60, 0.9)
-    arp = notes + [notes[1] + 12]
-    for k in range(8):
-        if (b + k) % 3 != 2:
-            pluck(midi(arp[(k * 2 + b) % len(arp)] + 12), t + k * BEAT / 2, 0.05)
+# --- Beat 5 (24.8–29.0): resolve on F major ---
+for k, n in enumerate((53, 57, 60, 64, 67, 72)):
+    rhodes(n, 25.0 + k * 0.03, 4.0, 0.06, pan=(k - 2.5) * 0.15)
+rhodes(29, 25.0, 4.0, 0.08)
+pad(41, 24.9, 4.1, 0.05)
+marimba(84, 25.5, 0.09)
+marimba(88, 25.5 + BEAT / 2, 0.07)
+marimba(91, 25.5 + BEAT, 0.06)
 
-# --- synced SFX ---
-for s in (1.0, 2.55, 8.8, 9.5, 9.85):
-    boing(s, 0.30 if s < 9 else 0.18)
-for s in (11.5, 14.2, 15.25):
-    pop(s, 0.35)
-pop(13.05, 0.22)  # soft landing
-for s in (5.5, 16.5, 17.5, 19.8, 22.3, 24.8, 27.3, 29.8, 32.3, 34.0, 40.0):
-    swish(s)
-for s, r in ((35.35, 84), (36.55, 86), (37.75, 88)):
-    chime(s, r)
-chime(40.2, 79, 0.18)
-
-# --- master: gentle 1-pole low-pass, fade in/out, normalise ---
-out = [0.0] * N
-y = 0.0
-a = 0.55
+# --- master: gentle low-pass, fades, normalise ---
+out_l = [0.0] * N
+out_r = [0.0] * N
+yl = yr = 0.0
+a = 0.42
 for i in range(N):
-    y += a * (L[i] - y)
-    t = i / SR
-    g = min(1.0, t / 0.4)
-    if t > 42.5:
-        g *= max(0.0, (43.0 - t) / 0.5)
-    out[i] = y * g
-peak = max(abs(v) for v in out) or 1.0
+    yl += a * (L[i] - yl)
+    yr += a * (Rch[i] - yr)
+    tt = i / SR
+    g = min(1.0, tt / 0.25)
+    if tt > 27.6:
+        g *= max(0.0, (DUR - tt) / 1.4) ** 1.5
+    out_l[i] = yl * g
+    out_r[i] = yr * g
+peak = max(max(abs(v) for v in out_l), max(abs(v) for v in out_r)) or 1.0
 scale = 0.85 / peak
-os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"), exist_ok=True)
-path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "soundtrack.wav")
+here = os.path.dirname(os.path.abspath(__file__))
+os.makedirs(os.path.join(here, "out"), exist_ok=True)
+path = os.path.join(here, "out", "soundtrack.wav")
 with wave.open(path, "wb") as w:
     w.setnchannels(2)
     w.setsampwidth(2)
     w.setframerate(SR)
     frames = bytearray()
-    for v in out:
-        s = int(max(-1.0, min(1.0, v * scale)) * 32767)
-        frames += struct.pack("<hh", s, s)
+    for vl, vr in zip(out_l, out_r):
+        frames += struct.pack("<hh", int(max(-1.0, min(1.0, vl * scale)) * 32767), int(max(-1.0, min(1.0, vr * scale)) * 32767))
     w.writeframes(bytes(frames))
 print(f"wrote {path} ({N / SR:.2f}s, peak scaled {scale:.3f})")

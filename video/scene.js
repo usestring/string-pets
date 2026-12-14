@@ -1,10 +1,12 @@
-// String Pets launch video — deterministic Canvas2D scene. window.renderFrame(i) @ 60fps.
+// String Pets launch film — deterministic Canvas2D scene. window.renderFrame(i) @ 60fps, 29.0s.
+// Five beats: chase · team · three panels · optimization · download.
 (() => {
 "use strict";
-const W = 1920, H = 1080, FPS = 60, DURATION = 43.0;
-const INK = "#0A0E1A", ALABASTER = "#F8FAFC", COBALT = "#0647D4", BLUE = "#2E97FA", SKY = "#8CC8FF";
-const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif';
-const MONO = '"SF Mono", ui-monospace, Menlo, monospace';
+const W = 1920, H = 1080, FPS = 60, DURATION = 29.0;
+const PAPER = "#F7F7F5", INK = "#111318", RULE = "#E2E2DC", HAIR = "#E4E4DF", COBALT = "#0647D4";
+const NIGHT = "#0D1017", NIGHT_RULE = "#23293A", MUTED = "#6B6E76";
+const SANS = '"SF Pro Display", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif';
+const SANS_T = '"SF Pro Text", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif';
 const cv = document.getElementById("stage");
 const ctx = cv.getContext("2d");
 const A = window.ASSETS;
@@ -14,13 +16,11 @@ const PETS = {}; A.pets.forEach(p => PETS[p.id] = p);
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const prog = (t, a, b) => clamp((t - a) / (b - a));
-const easeOut = t => 1 - Math.pow(1 - t, 3);
-const easeIn = t => t * t * t;
-const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-const backOut = t => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const easeOutQuart = t => 1 - Math.pow(1 - t, 4);
+const easeInOutCubic = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const R = Math.round;
 
-// ---------- sprite cache (1x canvases, drawn with smoothing OFF at integer scale) ----------
+// ---------- sprites: 1x canvases, drawn with smoothing OFF at integer scale + integer coords ----------
 function bake(str, w, h, pal) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const g = c.getContext("2d"); const img = g.createImageData(w, h);
@@ -33,10 +33,11 @@ function bake(str, w, h, pal) {
 const SPR = {};
 A.pets.forEach(p => { SPR[p.id] = {}; for (const a in p.anims) SPR[p.id][a] = p.anims[a].map(f => bake(f, p.width, p.height, p.palette)); });
 const YARN = A.yarn.frames.map(f => bake(f, A.yarn.size, A.yarn.size, A.yarn.palette));
+const YS = A.yarn.size;
 
-const ANIM_FPS = { idle: 2.5, walk: 8, sit: 3, cheer: 5, sleep: 1.5, drag: 6, special: 5 };
-function frameOf(id, anim, t) { const n = SPR[id][anim].length; return Math.floor(Math.max(0, t) * ANIM_FPS[anim]) % n; }
-// Draw pet anchored at bottom-centre (x, y). Integer scale + integer coords => razor sharp pixels.
+const ANIM_FPS = { idle: 2, walk: 8, sit: 1.5, cheer: 5, sleep: 1, drag: 6, special: 5 };
+const frameOf = (id, anim, t) => Math.floor(Math.max(0, t) * ANIM_FPS[anim]) % SPR[id][anim].length;
+// Pet anchored at bottom-centre (x, y).
 function pet(id, anim, t, x, y, s, alpha = 1, fr = null) {
   const p = PETS[id]; const f = fr === null ? frameOf(id, anim, t) : fr;
   const img = SPR[id][anim][f % SPR[id][anim].length];
@@ -44,432 +45,293 @@ function pet(id, anim, t, x, y, s, alpha = 1, fr = null) {
   ctx.drawImage(img, R(x - p.width * s / 2), R(y - p.height * s), p.width * s, p.height * s);
   ctx.restore();
 }
-function yarn(x, y, s, t, rollDist = null) {  // centred
-  const f = rollDist === null ? Math.floor(t * 8) % 4 : Math.floor(Math.abs(rollDist) / (s * 3)) % 4;
-  ctx.save(); ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(YARN[f], R(x - 4 * s), R(y - 4 * s), 8 * s, 8 * s); ctx.restore();
+// Yarn anchored at bottom-centre; frame follows distance rolled.
+function yarn(x, y, s, dist, alpha = 1) {
+  const f = ((Math.floor(dist / (s * 3)) % 4) + 4) % 4;
+  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.globalAlpha *= alpha;
+  ctx.drawImage(YARN[f], R(x - YS * s / 2), R(y - YS * s), YS * s, YS * s); ctx.restore();
 }
-// Pixel thread: stepped squares along a sampled path
-function thread(pts, s, color = BLUE, alpha = 1) {
-  ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color;
-  for (let i = 0; i < pts.length; i++) { const [x, y] = pts[i]; ctx.fillRect(Math.floor(x / s) * s, Math.floor(y / s) * s, s, s); }
+// Light pixel thread trailing on the floor behind the yarn.
+function thread(x0, x1, y, s, alpha) {
+  if (x1 <= x0) return;
+  ctx.save(); ctx.fillStyle = "#2E97FA";
+  const len = x1 - x0;
+  // start on the first whole cell inside the trail so the tail fades to exactly 0 (no detached square)
+  for (let x = Math.ceil(x0 / s) * s; x + s <= x1; x += s) {
+    const k = clamp((x - x0) / len);        // 0 at the tail -> 1 at the ball
+    ctx.globalAlpha = alpha * k * k * 0.55;
+    ctx.fillRect(x, y - s, s, s);
+  }
   ctx.restore();
 }
-function threadPath(fn, t0, t1, step, s) {
-  const pts = []; let last = null;
-  for (let t = t0; t <= t1; t += step) { const p = fn(t); if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) >= s) { pts.push(p); last = p; } }
-  return pts;
-}
 
-// ---------- text ----------
-function font(w, px, fam = SANS) { ctx.font = `${w} ${px}px ${fam}`; }
-function text(str, x, y, { w = 600, px = 32, color = INK, align = "left", base = "alphabetic", alpha = 1, fam = SANS, ls = 0 } = {}) {
-  ctx.save(); font(w, px, fam); ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = base; ctx.globalAlpha *= alpha;
-  if (ls) ctx.letterSpacing = ls + "px";
-  ctx.fillText(str, x, y); ctx.restore();
+// ---------- type ----------
+function text(str, x, y, { w = 600, px = 32, color = INK, align = "left", alpha = 1, fam = SANS, track = 0, tabular = false } = {}) {
+  if (alpha <= 0) return;
+  ctx.save(); ctx.font = `${w} ${px}px ${fam}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = "alphabetic";
+  ctx.globalAlpha *= alpha; ctx.letterSpacing = R(track * px * 100) / 100 + "px";
+  if (tabular) ctx.fontVariantNumeric = "tabular-nums";
+  ctx.fillText(str, R(x), R(y)); ctx.restore();
 }
-function wrap(str, maxW, w, px, fam = SANS) {
-  ctx.save(); font(w, px, fam); const words = str.split(" "); const lines = []; let cur = "";
-  for (const wd of words) { const tryS = cur ? cur + " " + wd : wd; if (ctx.measureText(tryS).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = tryS; }
-  if (cur) lines.push(cur); ctx.restore(); return lines;
+function measure(str, w, px, fam = SANS, track = 0) {
+  ctx.save(); ctx.font = `${w} ${px}px ${fam}`; ctx.letterSpacing = R(track * px * 100) / 100 + "px";
+  const m = ctx.measureText(str).width; ctx.restore(); return m;
 }
-function measure(str, w, px, fam = SANS) { ctx.save(); font(w, px, fam); const m = ctx.measureText(str).width; ctx.restore(); return m; }
-function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
-
-// ---------- backgrounds ----------
-function dotGrid(color, gap = 32, size = 2, alpha = 1, ox = 0, oy = 0) {
-  ctx.save(); ctx.fillStyle = color; ctx.globalAlpha = alpha;
-  for (let y = (oy % gap) + gap / 2; y < H; y += gap) for (let x = (ox % gap) + gap / 2; x < W; x += gap) ctx.fillRect(R(x), R(y), size, size);
-  ctx.restore();
+function wrap(str, maxW, w, px, fam) {
+  const words = str.split(" "); const lines = []; let cur = "";
+  for (const wd of words) { const s = cur ? cur + " " + wd : wd; if (measure(s, w, px, fam) > maxW && cur) { lines.push(cur); cur = wd; } else cur = s; }
+  if (cur) lines.push(cur); return lines;
 }
-function inkStage(t) {
-  ctx.fillStyle = INK; ctx.fillRect(0, 0, W, H);
-  const g = ctx.createRadialGradient(W * 0.5, H * 0.55, 50, W * 0.5, H * 0.55, 1100);
-  g.addColorStop(0, "rgba(6,71,212,0.22)"); g.addColorStop(1, "rgba(6,71,212,0)");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  dotGrid("#2A3550", 32, 2, 0.55, 0, -t * 6);
-}
-function lightStage(t) {
-  ctx.fillStyle = ALABASTER; ctx.fillRect(0, 0, W, H);
-  dotGrid("#CBD5E1", 32, 2, 0.8, 0, -t * 6);
-}
+const rrect = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
+const fill = c => { ctx.fillStyle = c; ctx.fillRect(0, 0, W, H); };
+const hline = (x0, x1, y, c) => { ctx.fillStyle = c; ctx.fillRect(R(x0), R(y), R(x1 - x0), 1); };
 
 // ---------- UI pieces ----------
-function bubble(str, cx, bottomY, alpha, maxW = 520) {
-  if (alpha <= 0) return;
-  const px = 26, pad = 22, lh = 34; const lines = wrap(str, maxW - pad * 2, 600, px);
-  let tw = 0; lines.forEach(l => tw = Math.max(tw, measure(l, 600, px)));
-  const bw = R(tw + pad * 2), bh = lines.length * lh + pad * 2 - 6;
-  let bx = R(cx - bw / 2); bx = clamp(bx, 30, W - 30 - bw); const by = R(bottomY - bh - 18);
-  const sc = lerp(0.85, 1, backOut(clamp(alpha)));
-  ctx.save(); ctx.globalAlpha = clamp(alpha); ctx.translate(cx, bottomY); ctx.scale(sc, sc); ctx.translate(-cx, -bottomY);
-  // pixel-style bubble: hard 4px ink border + offset shadow
-  ctx.fillStyle = "rgba(10,14,26,0.18)"; ctx.fillRect(bx + 6, by + 6, bw, bh);
-  ctx.fillStyle = INK; ctx.fillRect(bx - 4, by - 4, bw + 8, bh + 8);
-  ctx.fillStyle = "#FFFFFF"; ctx.fillRect(bx, by, bw, bh);
-  // stepped tail
-  const tx = R(clamp(cx, bx + 30, bx + bw - 30));
-  for (let i = 0; i < 4; i++) { ctx.fillStyle = INK; ctx.fillRect(tx - 14 + i * 4 - 4, by + bh + i * 5, 28 - i * 8 + 8, 5); ctx.fillStyle = "#FFF"; if (28 - i * 8 > 0) ctx.fillRect(tx - 14 + i * 4, by + bh + i * 5 - (i === 0 ? 4 : 0), 28 - i * 8, 5); }
-  lines.forEach((l, i) => text(l, bx + pad, by + pad + 24 + i * lh, { w: 600, px, color: INK }));
+// Matches the app's SpeechBubble: white rounded card, downward triangular tail, no header.
+function bubble(str, cx, tipY, p, maxW = 380, minX = -1e9, maxX = 1e9) {
+  if (p <= 0) return;
+  const px = 24, padX = 20, padY = 16, lh = 31;
+  const lines = wrap(str, maxW - padX * 2, 500, px, SANS_T);
+  const tw = Math.max(...lines.map(l => measure(l, 500, px, SANS_T)));
+  const bw = R(tw + padX * 2), bh = R(lines.length * lh + padY * 2 - 4), tail = 12;
+  const bx = R(clamp(cx - bw / 2, minX, maxX - bw)), by = R(tipY - tail - bh);
+  const e = easeOutQuart(clamp(p));
+  ctx.save(); ctx.globalAlpha *= clamp(p * 1.6);
+  ctx.translate(cx, tipY); ctx.scale(lerp(0.92, 1, e), lerp(0.92, 1, e)); ctx.translate(-cx, -tipY + (1 - e) * 8);
+  const tx = R(clamp(cx, bx + 24, bx + bw - 24));
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 14);
+  ctx.moveTo(tx - 10, by + bh); ctx.lineTo(tx, by + bh + tail); ctx.lineTo(tx + 10, by + bh);
+  ctx.shadowColor = "rgba(17,19,24,0.10)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4;
+  ctx.fillStyle = "#FFFFFF"; ctx.fill(); ctx.shadowColor = "transparent";
+  // hairline outline that flows into the tail
+  ctx.beginPath(); ctx.moveTo(tx + 10, by + bh - 0.5);
+  ctx.arcTo(bx + bw - 0.5, by + bh - 0.5, bx + bw - 0.5, by + 0.5, 14); ctx.arcTo(bx + bw - 0.5, by + 0.5, bx + 0.5, by + 0.5, 14);
+  ctx.arcTo(bx + 0.5, by + 0.5, bx + 0.5, by + bh - 0.5, 14); ctx.arcTo(bx + 0.5, by + bh - 0.5, bx + bw, by + bh - 0.5, 14);
+  ctx.lineTo(tx - 10, by + bh - 0.5); ctx.lineTo(tx, by + bh + tail - 1); ctx.closePath();
+  ctx.strokeStyle = "#DCDCD6"; ctx.lineWidth = 1; ctx.stroke();
+  lines.forEach((l, i) => text(l, bx + padX, by + padY + 22 + i * lh, { w: 500, px, fam: SANS_T, color: INK }));
   ctx.restore();
 }
 function cursor(x, y, pressed = 0, alpha = 1) {
-  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(R(x), R(y)); const s = 1.5 * (1 - 0.12 * pressed); ctx.scale(s, s);
+  if (alpha <= 0) return;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(R(x), R(y)); const s = 1.4 * (1 - 0.1 * pressed); ctx.scale(s, s);
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 24); ctx.lineTo(6, 18.5); ctx.lineTo(10.2, 27.5); ctx.lineTo(13.6, 26); ctx.lineTo(9.6, 17.2); ctx.lineTo(17, 17.2); ctx.closePath();
-  ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
-  ctx.fillStyle = "#000"; ctx.fill(); ctx.shadowColor = "transparent"; ctx.lineWidth = 1.6; ctx.strokeStyle = "#FFF"; ctx.stroke();
-  ctx.restore();
-}
-function ripple(x, y, p) { if (p <= 0 || p >= 1) return; ctx.save(); ctx.strokeStyle = BLUE; ctx.globalAlpha = 1 - p; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 10 + 46 * easeOut(p), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
-function pill(num, label, sub, t, t0, t1) {
-  const a = prog(t, t0, t0 + 0.35) * (1 - prog(t, t1 - 0.3, t1)); if (a <= 0) return;
-  const x = R(lerp(-40, 64, easeOut(prog(t, t0, t0 + 0.45)))), y = 72;
-  const lw = measure(label, 700, 34), sw = measure(sub, 500, 22); const w = R(Math.max(lw, sw) + 130), h = 104;
-  ctx.save(); ctx.globalAlpha = a;
-  ctx.shadowColor = "rgba(10,14,26,0.18)"; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
-  rrect(x, y, w, h, 26); ctx.fillStyle = "rgba(255,255,255,0.96)"; ctx.fill(); ctx.shadowColor = "transparent";
-  ctx.strokeStyle = "rgba(6,71,212,0.15)"; ctx.lineWidth = 2; ctx.stroke();
-  rrect(x + 20, y + 22, 60, 60, 16); ctx.fillStyle = COBALT; ctx.fill();
-  text(String(num), x + 50, y + 63, { w: 800, px: 32, color: "#FFF", align: "center" });
-  text(label, x + 100, y + 50, { w: 700, px: 34, color: INK });
-  text(sub, x + 100, y + 84, { w: 500, px: 22, color: "#475569" });
+  ctx.shadowColor = "rgba(0,0,0,0.22)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5;
+  ctx.fillStyle = "#000"; ctx.fill(); ctx.shadowColor = "transparent"; ctx.lineWidth = 1.5; ctx.strokeStyle = "#FFF"; ctx.stroke();
   ctx.restore();
 }
 
-// ---------- ACT 1 : Introducing (0 – 5.5) ----------
-const A1_FLOOR = 760;
-function yarnA1(t) { // rolls in from left, decelerating, stops at x=900
-  const p = easeOut(prog(t, 0.0, 2.0)); return [lerp(-80, 900, p), A1_FLOOR - 32];
-}
-function act1(t) {
-  inkStage(t);
-  // floor line
-  ctx.fillStyle = "rgba(46,151,250,0.18)"; ctx.fillRect(0, A1_FLOOR, W, 2);
-  // thread trail behind yarn
-  const tp = threadPath(tt => { const [x, y] = yarnA1(tt); return [x, y + 26 + Math.sin(x / 70) * 6]; }, 0, Math.min(t, 2.0), 1 / 120, 8);
-  thread(tp, 8, BLUE, 0.9 - 0.6 * prog(t, 3.0, 4.5));
-  // cat
-  const cx = lerp(-200, 720, easeInOut(prog(t, 0.5, 2.3)));
-  let catAnim = "walk", ct = t;
-  if (t >= 2.3 && t < 3.1) { catAnim = "special"; ct = t - 2.3; }
-  else if (t >= 3.1) { catAnim = "idle"; ct = t - 3.1; }
-  const [yx, yy] = yarnA1(t);
-  const yarnBump = t >= 2.75 ? easeOut(prog(t, 2.75, 3.6)) * 120 : 0; // pounce nudges yarn
-  if (!(catAnim === "special")) yarn(yx + yarnBump, yy, 8, t, yx + yarnBump);
-  pet("string-cat", catAnim, ct, cx, A1_FLOOR, 10);
-  // typography
-  const tx = 1140;
-  const a1 = easeOut(prog(t, 2.6, 3.2)), a2 = easeOut(prog(t, 2.85, 3.5)), a3 = easeOut(prog(t, 3.5, 4.1));
-  text("Introducing", tx, 430 + (1 - a1) * 40, { w: 500, px: 64, color: SKY, alpha: a1, ls: 1 });
-  text("String Pets", tx - 6, 580 + (1 - a2) * 50, { w: 800, px: 148, color: "#FFFFFF", alpha: a2, ls: -4 });
-  ctx.save(); ctx.globalAlpha = a2; ctx.fillStyle = COBALT; ctx.fillRect(tx, 618, R(lerp(0, 120, a2)), 8); ctx.restore();
-  text("Your whole team, right on your desktop.", tx, 690 + (1 - a3) * 24, { w: 400, px: 40, color: "#CBD5E1", alpha: a3 });
+// ================= BEAT 1 — cat chasing yarn (0.0 – 4.0) =================
+const B1_FLOOR = 760;
+function beat1(t) {
+  fill(PAPER);
+  hline(0, W, B1_FLOOR, RULE);
+  // yarn: rolls in from the left, gets batted at 2.0s, then speeds off the right edge
+  const yx = t < 2.0 ? lerp(-80, 1060, easeInOutCubic(prog(t, 0.2, 2.0)) * 0.35 + prog(t, 0.2, 2.0) * 0.65)
+                     : 1060 + Math.pow(t - 2.0, 1.6) * 620;
+  thread(Math.max(-40, yx - 360), yx - 30, B1_FLOOR, 8, 1);
+  yarn(yx, B1_FLOOR, 8, yx);
+  // cat trots behind, hops + bats at ~1.7–2.2, then chases off
+  const catX = t < 1.7 ? lerp(-260, 760, prog(t, 0.5, 1.7)) : t < 2.25 ? lerp(760, 880, easeOutQuart(prog(t, 1.7, 2.25))) : 880 + Math.pow(t - 2.25, 1.5) * 700;
+  const hp = prog(t, 1.7, 2.25), hop = Math.sin(hp * Math.PI) * 72;
+  let anim = "walk", fr = null;
+  if (t >= 1.7 && t < 2.25) { anim = "special"; fr = hp < 0.5 ? 0 : hp < 0.8 ? 2 : 3; }
+  pet("string-cat", anim, t, catX, B1_FLOOR - R(hop / 8) * 8, 8, 1, fr);
 }
 
-// ---------- ACT 2 : Desktop (5.5 – 16.5) ----------
-const FLOOR = 930, ED = { x: 220, y: 400, w: 820, h: 420 }, SL = { x: 1180, y: 230, w: 600, h: 400 };
-function trafficLights(x, y) { [["#FF5F57"], ["#FEBC2E"], ["#28C840"]].forEach((c, i) => { ctx.beginPath(); ctx.arc(x + i * 22, y, 7, 0, Math.PI * 2); ctx.fillStyle = c[0]; ctx.fill(); }); }
-function desktop(t) {
-  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#DCE8FF"); g.addColorStop(0.55, "#EEF3FB"); g.addColorStop(1, "#C9DBFF");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  const rg = ctx.createRadialGradient(1500, 900, 40, 1500, 900, 900); rg.addColorStop(0, "rgba(46,151,250,0.35)"); rg.addColorStop(1, "rgba(46,151,250,0)");
-  ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
-  dotGrid("#94A3B8", 32, 2, 0.35);
-  // menu bar
-  ctx.fillStyle = "rgba(255,255,255,0.78)"; ctx.fillRect(0, 0, W, 36); ctx.fillStyle = "rgba(10,14,26,0.08)"; ctx.fillRect(0, 36, W, 1);
-  ctx.beginPath(); ctx.arc(30, 18, 7, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
-  text("String Pets", 52, 25, { w: 700, px: 17, color: INK });
-  (() => { let mx = 160; ["File", "Edit", "View", "Window", "Help"].forEach(m => { text(m, mx, 25, { w: 400, px: 17, color: INK }); mx += measure(m, 400, 17) + 30; }); })();
-  text("Mon Dec 14  9:41 AM", W - 24, 25, { w: 500, px: 17, color: INK, align: "right" });
-  // pixel-cat status icon (real String Cat idle frame at 1x, scaled 1x crisp)
-  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(SPR["string-cat"].sit[0], W - 268, 4, 28, 24); ctx.restore();
-  ["#0A0E1A"].forEach(() => { ctx.fillStyle = INK; ctx.fillRect(W - 222, 12, 22, 12); ctx.fillRect(W - 199, 15, 2, 6); }); // battery
-  // code editor window
-  win(ED, true);
-  const code = [
-    [["#C792EA", "#include "], ["#C3E88D", "\"pet_engine.h\""]],
-    [],
-    [["#82AAFF", "void "], ["#FFCB6B", "pet_tick"], ["#E2E8F0", "(PetState *p, double dt) {"]],
-    [["#E2E8F0", "    p->x += p->vx * dt;"]],
-    [["#C792EA", "    if "], ["#E2E8F0", "(window_perch_find(p)) {"]],
-    [["#E2E8F0", "        p->anim = "], ["#F78C6C", "PET_ANIM_SIT"], ["#E2E8F0", ";"]],
-    [["#E2E8F0", "    }"]],
-    [["#546E7A", "    // 0.18% CPU while walking. Zero Electron."]],
-    [["#E2E8F0", "    yarn_ball_step(&p->yarn, dt);"]],
-    [["#E2E8F0", "}"]],
-  ];
-  code.forEach((ln, i) => { let x = ED.x + 70; text(String(i + 1), ED.x + 44, ED.y + 92 + i * 30, { w: 400, px: 18, color: "#475569", align: "right", fam: MONO });
-    ln.forEach(([c, s]) => { text(s, x, ED.y + 92 + i * 30, { w: 400, px: 19, color: c, fam: MONO }); x += measure(s, 400, 19, MONO); }); });
-  // slack-style window
-  win(SL, false);
-  ctx.fillStyle = "#13284F"; ctx.fillRect(SL.x, SL.y + 40, 160, SL.h - 40);
-  text("String", SL.x + 18, SL.y + 74, { w: 800, px: 19, color: "#FFF" });
-  ["# general", "# eng", "# growth", "# pets"].forEach((c, i) => {
-    if (i === 3) { ctx.fillStyle = "rgba(46,151,250,0.55)"; ctx.fillRect(SL.x + 8, SL.y + 96 + i * 34, 144, 30); }
-    text(c, SL.x + 18, SL.y + 118 + i * 34, { w: 500, px: 17, color: i === 3 ? "#FFF" : "#B8C4DA" }); });
-  text("# pets", SL.x + 182, SL.y + 74, { w: 800, px: 19, color: INK });
-  ctx.fillStyle = "#E2E8F0"; ctx.fillRect(SL.x + 160, SL.y + 90, SL.w - 160, 1);
-  const msgs = [["Bruce", "#8B5A2B", "Who put a cat on my editor?"], ["Logan", "#4A6F9C", "It's 140 KB. Let it stay."], ["Mark", "#FFB300", "Ship it. The squad is ready."]];
-  msgs.forEach(([n, c, m], i) => { const y = SL.y + 120 + i * 82; rrect(SL.x + 180, y, 40, 40, 8); ctx.fillStyle = c; ctx.fill();
-    text(n, SL.x + 234, y + 16, { w: 700, px: 17, color: INK }); text(m, SL.x + 234, y + 40, { w: 400, px: 17, color: "#334155" }); });
-  rrect(SL.x + 180, SL.y + SL.h - 58, SL.w - 200, 40, 10); ctx.strokeStyle = "#CBD5E1"; ctx.lineWidth = 2; ctx.stroke();
-  text("Message #pets", SL.x + 196, SL.y + SL.h - 32, { w: 400, px: 16, color: "#94A3B8" });
-  // dock
-  const dw = 640, dx = (W - dw) / 2; ctx.save(); ctx.shadowColor = "rgba(10,14,26,0.18)"; ctx.shadowBlur = 24;
-  rrect(dx, 962, dw, 92, 26); ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.fill(); ctx.restore();
-  ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.5; rrect(dx, 962, dw, 92, 26); ctx.stroke();
-  const icons = [["#2E97FA", "#0647D4"], ["#1E293B", "#0A0E1A"], ["#4A154B", "#7C3085"], ["#F59E0B", "#EA580C"], ["#22C55E", "#15803D"], ["#E2E8F0", "#94A3B8"], ["#0647D4", "#2E97FA"]];
-  icons.forEach((c, i) => { const ix = dx + 22 + i * 87, iy = 975; const gg = ctx.createLinearGradient(ix, iy, ix, iy + 66); gg.addColorStop(0, c[0]); gg.addColorStop(1, c[1]);
-    rrect(ix, iy, 66, 66, 16); ctx.fillStyle = gg; ctx.fill(); });
-  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(SPR["string-cat"].idle[0], dx + 22 + 6 * 87 + 5, 980, 56, 48); ctx.restore();
-}
-function win(r, dark) {
-  ctx.save(); ctx.shadowColor = "rgba(10,14,26,0.30)"; ctx.shadowBlur = 50; ctx.shadowOffsetY = 18;
-  rrect(r.x, r.y, r.w, r.h, 14); ctx.fillStyle = dark ? "#0F1424" : "#FFFFFF"; ctx.fill(); ctx.restore();
-  ctx.save(); rrect(r.x, r.y, r.w, r.h, 14); ctx.clip();
-  ctx.fillStyle = dark ? "#171D30" : "#F1F5F9"; ctx.fillRect(r.x, r.y, r.w, 40);
-  ctx.fillStyle = dark ? "#232B44" : "#E2E8F0"; ctx.fillRect(r.x, r.y + 40, r.w, 1); ctx.restore();
-  trafficLights(r.x + 22, r.y + 20);
-  text(dark ? "pet_engine.m — string-pets" : "String — #pets", r.x + r.w / 2, r.y + 26, { w: 600, px: 15, color: dark ? "#94A3B8" : "#64748B", align: "center" });
-}
-const hop = (x0, y0, x1, y1, p, h) => [lerp(x0, x1, p), lerp(y0, y1, p) - h * 4 * p * (1 - p)];
-// yarn path in act 2 segment B
-function yarnB(t) {
-  if (t < 9.0) return [820, FLOOR - 32, 0];
-  const p = prog(t, 9.0, 10.7); const x = lerp(820, 1640, easeOut(p));
-  const bounceT = (t - 9.0); let y = FLOOR - 32;
-  const bounces = [[0, 0.5, 170], [0.5, 0.85, 80], [0.85, 1.1, 34], [1.1, 1.28, 12]];
-  for (const [a, b, h] of bounces) if (bounceT >= a && bounceT < b) { const q = (bounceT - a) / (b - a); y -= h * 4 * q * (1 - q); }
-  return [x, y, x - 820];
-}
-function act2(t) {
-  desktop(t);
-  const S = 5;
-  // ----- Logan -----
-  let lx, ly, la = "walk", lt = t;
-  if (t < 6.9) { lx = lerp(-120, 600, easeInOut(prog(t, 5.5, 6.9))); ly = FLOOR; }
-  else if (t < 7.35) { [lx, ly] = hop(600, FLOOR, 660, ED.y, prog(t, 6.9, 7.35), 140); la = "cheer"; }
-  else { lx = 660; ly = ED.y; la = "sit"; lt = t - 7.35; }
-  pet("logan", la, lt, lx, ly, S);
-  // ----- String Cat -----
-  let cx, cy, ca = "walk", ct = t;
-  if (t < 6.9) { cx = lerp(-260, 470, easeInOut(prog(t, 5.5, 6.9))); cy = FLOOR; }
-  else if (t < 7.3) { [cx, cy] = hop(470, FLOOR, 500, ED.y, prog(t, 6.9, 7.3), 140); ca = "special"; ct = 1.0; }
-  else if (t < 8.3) { cx = 500; cy = ED.y; ca = "sit"; ct = t - 7.3; }
-  else if (t < 8.75) { [cx, cy] = hop(500, ED.y, 720, FLOOR, prog(t, 8.3, 8.75), 60); ca = "drag"; ct = t; }
-  else if (t < 9.3) { cx = 720; cy = FLOOR; ca = "special"; ct = t - 8.75 + 0.6; }
-  else if (t < 10.5) { cx = lerp(720, 1500, easeInOut(prog(t, 9.3, 10.5))); cy = FLOOR; ca = "walk"; }
-  else if (t < 11.3) { cx = 1500; cy = FLOOR; ca = "special"; ct = t - 10.5; }
-  else if (t < 13.6) { cx = 1500; cy = FLOOR; ca = "sit"; ct = t - 11.3; }
-  else { cx = 1500; cy = FLOOR; ca = "sleep"; ct = t - 13.6; }
-  // yarn (segment B onwards)
-  if (t >= 8.2) {
-    const [yx, yy, d] = yarnB(t);
-    const trail = threadPath(tt => { const q = yarnB(tt); return [q[0], FLOOR - 6 + Math.sin(q[0] / 60) * 4]; }, 9.0, Math.min(t, 10.7), 1 / 120, 6);
-    if (t >= 9.0) thread(trail, 6, BLUE, 1 - prog(t, 11.5, 12.5));
-    yarn(yx, yy, 6, t, d);
-  }
-  pet("string-cat", ca, ct, cx, cy, S);
-  // ----- Brian: grab, dangle, toss -----
-  if (t >= 10.8) {
-    const grabT = 11.5, dropT = 12.5, landT = 13.05;
-    const bx0 = 940; let bx, by, ba = "idle", bt = t - 10.8;
-    // cursor path
-    let cux, cuy, pressed = 0;
-    const headOff = 28 * S; // cursor holds top of head
-    const dragPath = tt => { const q = easeInOut(prog(tt, grabT, dropT)); return [lerp(bx0, 1080, q) + Math.sin(q * Math.PI * 2) * 30, lerp(FLOOR - headOff + 8, 520, q)]; };
-    if (t < grabT) { const q = easeInOut(prog(t, 10.8, grabT - 0.1)); cux = lerp(1500, bx0, q); cuy = lerp(760, FLOOR - headOff + 8, q); bx = bx0; by = FLOOR; }
-    else if (t < dropT) { [cux, cuy] = dragPath(t); pressed = 1; bx = cux; by = cuy + headOff - 8 + Math.sin((t - grabT) * 9) * 6; ba = "drag"; }
-    else if (t < landT) { const [x0, y0] = dragPath(dropT); const q = prog(t, dropT, landT); [bx, by] = hop(x0, y0 + headOff - 8, 1420, SL.y, q, 160); ba = "drag"; cux = x0 + 40 * q; cuy = y0 - 20 * q; }
-    else { bx = 1420; by = SL.y; ba = t < landT + 0.5 ? "cheer" : "sit"; bt = t - landT; const [x0, y0] = dragPath(dropT); cux = x0 + 40; cuy = y0 - 20; }
-    pet("brian", ba, bt, bx, by, S);
-    ripple(bx0, FLOOR - headOff + 8, prog(t, grabT, grabT + 0.5));
-    if (t < 13.4) cursor(cux, cuy, pressed);
-  }
-  // ----- Rohit & Sergiy: click for encouragement -----
-  if (t >= 13.0) {
-    const rx = lerp(-120, 420, easeInOut(prog(t, 13.0, 13.9))), sx = lerp(-300, 640, easeInOut(prog(t, 13.1, 14.0)));
-    const rClick = 14.2, sClick = 15.25;
-    const ra = t < 14.0 ? "walk" : (t >= rClick && t < rClick + 1.0 ? "special" : "idle");
-    const sa = t < 14.0 ? "walk" : (t >= sClick && t < sClick + 1.0 ? "special" : "idle");
-    pet("rohit", ra, ra === "special" ? t - rClick : t, rx, FLOOR, S);
-    pet("sergiy", sa, sa === "special" ? t - sClick : t, sx, FLOOR, S);
-    const rq = PETS.rohit.quotes.find(q => q.startsWith("Don't wait for permission")) || PETS.rohit.quotes[0];
-    const sq = PETS.sergiy.quotes.find(q => q.startsWith("That fix is clean")) || PETS.sergiy.quotes[0];
-    bubble(rq, 420, FLOOR - 28 * S - 10, prog(t, rClick + 0.05, rClick + 0.3) * (1 - prog(t, 15.1, 15.3)), 560);
-    bubble(sq, 640, FLOOR - 28 * S - 10, prog(t, sClick + 0.05, sClick + 0.3) * (1 - prog(t, 16.3, 16.5)), 560);
-    // cursor
-    let cux, cuy, pr = 0;
-    if (t < rClick) { const q = easeInOut(prog(t, 13.4, rClick - 0.05)); cux = lerp(1150, 430, q); cuy = lerp(560, FLOOR - 80, q); }
-    else if (t < sClick) { const q = easeInOut(prog(t, rClick + 0.5, sClick - 0.05)); cux = lerp(430, 650, q); cuy = FLOOR - 80; }
-    else { const q = easeInOut(prog(t, sClick + 0.5, 16.4)); cux = lerp(650, 900, q); cuy = lerp(FLOOR - 80, FLOOR - 40, q); }
-    pr = (t >= rClick && t < rClick + 0.12) || (t >= sClick && t < sClick + 0.12) ? 1 : 0;
-    ripple(430, FLOOR - 80, prog(t, rClick, rClick + 0.5)); ripple(650, FLOOR - 80, prog(t, sClick, sClick + 0.5));
-    if (t >= 13.4) cursor(cux, cuy, pr);
-  }
-  pill(1, "Walk & perch on windows", "Pets stroll your desktop and sit on any window edge", t, 5.6, 8.2);
-  pill(2, "Play with the yarn ball", "Bat it, chase it, watch it bounce", t, 8.2, 10.8);
-  pill(3, "Grab, dangle & toss", "Pick up any teammate and fling them onto a window", t, 10.8, 13.4);
-  pill(4, "Encouragement & cozy naps", "Click a pet for a personal pep talk", t, 13.4, 16.5);
-}
-
-// ---------- ACT 3 : Meet all 18 (16.5 – 34.0) ----------
-const CARDS = [
-  ["Founders & Leadership", ["rohit", "logan", "bruce", "robert"]],
-  ["Engineering I", ["sergiy", "tufayl", "dias"]],
-  ["Engineering II", ["ashbin", "jonathan", "arya"]],
-  ["Growth I", ["brian", "josh", "yash", "laika"]],
-  ["Growth & Marketing II", ["ashish", "brenna", "mark"]],
-];
-const CARD_T0 = 19.8, CARD_LEN = 2.5;
-const shortest = id => PETS[id].quotes.slice().sort((a, b) => a.length - b.length || (a < b ? -1 : 1))[0];
-const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-function act3(t) {
-  lightStage(t);
-  // section beat
-  if (t < 17.6) {
-    const a = easeOut(prog(t, 16.55, 16.95)) * (1 - prog(t, 17.3, 17.55));
-    const b = easeOut(prog(t, 16.7, 17.1)) * (1 - prog(t, 17.3, 17.55));
-    text("Every teammate.", W / 2, 500 + (1 - a) * 30, { w: 800, px: 104, color: INK, align: "center", alpha: a, ls: -3 });
-    text("Handcrafted in pixel art.", W / 2, 630 + (1 - b) * 30, { w: 700, px: 72, color: COBALT, align: "center", alpha: b, ls: -2 });
-    return;
-  }
-  if (t < CARD_T0) { // mascot spotlight
-    const a = easeOut(prog(t, 17.5, 17.9)) * (1 - prog(t, 19.55, 19.8));
-    ctx.save(); ctx.globalAlpha = a;
-    const panel = { x: 140, y: 190, w: 820, h: 700 };
-    rrect(panel.x, panel.y, panel.w, panel.h, 36); const g = ctx.createLinearGradient(0, panel.y, 0, panel.y + panel.h); g.addColorStop(0, "#0B1430"); g.addColorStop(1, "#06286E"); ctx.fillStyle = g; ctx.fill();
-    ctx.save(); rrect(panel.x, panel.y, panel.w, panel.h, 36); ctx.clip(); ctx.globalAlpha = a * 0.6; dotGrid("#2E4A86", 28, 2, 1); ctx.restore();
-    const floorY = 760; ctx.fillStyle = "rgba(140,200,255,0.25)"; ctx.fillRect(panel.x + 60, floorY, panel.w - 120, 3);
-    const lt = t - 17.5; const yx = 760 + Math.sin(lt * 2.4) * 70;
-    const trail = threadPath(tt => [760 + Math.sin(tt * 2.4) * 70, floorY - 6], Math.max(0, lt - 1.0), lt, 1 / 120, 6);
-    thread(trail, 6, BLUE, 0.8);
-    yarn(yx, floorY - 40, 10, lt, yx * 1.0);
-    pet("string-cat", lt % 1.6 < 0.8 ? "special" : "idle", lt % 0.8, 470, floorY, 9);
-    ctx.restore();
-    const tx = 1060;
-    const ta = easeOut(prog(t, 17.7, 18.1)) * (1 - prog(t, 19.55, 19.8));
-    text("THE MASCOT", tx, 330, { w: 700, px: 24, color: COBALT, alpha: ta, ls: 4 });
-    text("String Cat", tx, 440, { w: 800, px: 110, color: INK, alpha: ta, ls: -3 });
-    const q = PETS["string-cat"].quotes[0];
-    const lines = wrap("“" + q + "”", 720, 500, 44);
-    lines.forEach((l, i) => text(l, tx, 540 + i * 60, { w: 500, px: 44, color: "#334155", alpha: easeOut(prog(t, 18.0, 18.4)) * (1 - prog(t, 19.55, 19.8)) }));
-    return;
-  }
-  if (t < 32.3) {
-    const ci = clamp(Math.floor((t - CARD_T0) / CARD_LEN), 0, 4); const lt = t - CARD_T0 - ci * CARD_LEN;
-    const [title, ids] = CARDS[ci];
-    const out = prog(lt, CARD_LEN - 0.22, CARD_LEN);
-    const ha = easeOut(prog(lt, 0, 0.3)) * (1 - out);
-    text(`MEET THE TEAM  ·  ${ci + 1} / 5`, 120, 132, { w: 700, px: 24, color: COBALT, alpha: ha, ls: 4 });
-    text(title, 120, 206, { w: 800, px: 68, color: INK, alpha: ha, ls: -2 });
-    const n = ids.length, gap = 32, cw = (W - 240 - gap * (n - 1)) / n, ch = 620, cy = 290;
-    ids.forEach((id, i) => {
-      const p = PETS[id]; const e = easeOut(prog(lt, 0.05 + i * 0.07, 0.45 + i * 0.07));
-      const x = R(120 + i * (cw + gap) - out * 60), y = R(cy + (1 - e) * 60);
-      ctx.save(); ctx.globalAlpha = e * (1 - out);
-      ctx.shadowColor = "rgba(10,14,26,0.10)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
-      rrect(x, y, cw, ch, 32); ctx.fillStyle = "#FFFFFF"; ctx.fill(); ctx.shadowColor = "transparent";
-      ctx.strokeStyle = "#E2E8F0"; ctx.lineWidth = 2; ctx.stroke();
-      // sprite stage tinted by accent
-      const sh = 300; rrect(x + 16, y + 16, cw - 32, sh, 22);
-      const g = ctx.createLinearGradient(0, y + 16, 0, y + 16 + sh); g.addColorStop(0, rgb(p.accent_rgb, 0.10)); g.addColorStop(1, rgb(p.accent_rgb, 0.26)); ctx.fillStyle = g; ctx.fill();
-      ctx.save(); rrect(x + 16, y + 16, cw - 32, sh, 22); ctx.clip(); dotGrid(rgb(p.accent_rgb, 0.35), 24, 2, 1); ctx.restore();
-      ctx.fillStyle = rgb(p.accent_rgb, 0.35); ctx.fillRect(x + 50, y + 16 + sh - 36, cw - 100, 3);
-      const anim = lt > 0.9 + i * 0.12 ? "special" : "idle";
-      pet(id, anim, anim === "special" ? lt - 0.9 - i * 0.12 : lt, x + cw / 2, y + 16 + sh - 36, 6);
-      // text
-      const tx = x + 32, tw = cw - 64;
-      let npx = 40; while (measure(p.display_name, 800, npx) > tw && npx > 26) npx -= 2;
-      text(p.display_name, tx, y + sh + 80, { w: 800, px: npx, color: INK, ls: -0.5 });
-      let rpx = 22; while (measure(p.role, 600, rpx) + 28 > tw && rpx > 15) rpx -= 1;
-      const rw = measure(p.role, 600, rpx) + 28; rrect(tx, y + sh + 102, rw, rpx + 18, 10); ctx.fillStyle = rgb(p.accent_rgb, 0.14); ctx.fill();
-      ctx.beginPath(); ctx.arc(tx + 2, 0, 0, 0, 0);
-      text(p.role, tx + 14, y + sh + 102 + rpx + 4, { w: 600, px: rpx, color: "#1E293B" });
-      let qpx = 25, lines; do { lines = wrap("“" + shortest(id) + "”", tw, 500, qpx); if (lines.length <= 4) break; qpx -= 1; } while (qpx > 18);
-      lines.forEach((l, k) => text(l, tx, y + sh + 200 + k * (qpx * 1.38), { w: 500, px: qpx, color: "#475569" }));
-      ctx.restore();
-    });
-    return;
-  }
-  // full squad parade 32.3 – 34.0
-  const lt = t - 32.3;
-  const a = easeOut(prog(lt, 0, 0.35)) * (1 - prog(t, 33.8, 34.0));
-  text("The whole squad.", W / 2, 330 + (1 - a) * 20, { w: 800, px: 104, color: INK, align: "center", alpha: a, ls: -3 });
-  text("18 handcrafted pixel-art pets  ·  216 personality lines", W / 2, 420, { w: 500, px: 40, color: COBALT, align: "center", alpha: easeOut(prog(lt, 0.15, 0.5)) * (1 - prog(t, 33.8, 34.0)) });
-  const floorY = 860, sp = 100, x0 = (W - sp * 17) / 2;
-  ctx.fillStyle = "rgba(6,71,212,0.15)"; ctx.fillRect(0, floorY, W, 3);
-  A.pets.forEach((p, i) => {
-    const arrive = easeOut(prog(lt, i * 0.025, 0.55 + i * 0.025));
-    const x = x0 + i * sp + (1 - arrive) * 1200;
-    const anim = arrive < 1 ? "walk" : (i % 2 ? "cheer" : "special");
-    pet(p.id, anim, lt + i * 0.13, x, floorY, 4, 1 - prog(t, 33.8, 34.0));
+// ================= BEAT 2 — the whole team + title (4.0 – 10.0) =================
+const B2_FLOOR = 770, B2_FRONT = 900, TEAM_S = 4;
+const TEAM = A.pets.filter(p => p.id !== "string-cat").map(p => p.id);
+// Cat + yarn settle as one pair, dead-centre on the foreground row.
+const CAT_X = W / 2 - 52, YARN_REST = W / 2 + 70;
+// 17 teammates evenly + symmetrically spaced on the back row (index 8 sits at W/2).
+const TEAM_X = Array.from({ length: 17 }, (_, i) => R(W / 2 + (i - 8) * 105));
+function beat2(t) {
+  const lt = t - 4.0;
+  fill(PAPER);
+  hline(0, W, B2_FLOOR, RULE);
+  hline(0, W, B2_FRONT, RULE);
+  const out = 1 - prog(t, 9.55, 9.95);
+  ctx.save(); ctx.globalAlpha = out;
+  TEAM.forEach((id, i) => {
+    const ph = (i * 0.37) % 1;
+    const blink = ((lt + ph * 3.1) % 3.1) < 0.22;          // brief idle frame flip
+    const fr = blink ? 1 : 0;
+    const bob = Math.sin((lt + ph * 2) * 2.4) > 0.7 ? TEAM_S : 0;   // 1 sprite-pixel lift
+    const ghost = id === "josh" ? 16 + (Math.sin(lt * 2.2) > 0 ? TEAM_S : 0) : 0;
+    const cheer = lt > 1.25 && lt < 1.25 + 0.8 + ph * 0.6 && i % 3 === 0;
+    pet(id, cheer ? "cheer" : "idle", lt + ph, TEAM_X[i], B2_FLOOR - bob - ghost, TEAM_S, 1, cheer ? null : fr);
   });
+  // yarn rolls in across the front and settles (~5.2s)
+  const yp = easeOutQuart(prog(t, 4.0, 5.2));
+  const yx = lerp(-60, YARN_REST, yp);
+  thread(Math.max(-40, yx - 260), yx - 20, B2_FRONT, 5, 1 - prog(t, 5.2, 6.0));
+  yarn(yx, B2_FRONT, 5, yx);
+  // String Cat trots in, then sits beside the yarn
+  const cp = prog(t, 4.25, 5.55);
+  const cx = lerp(-160, CAT_X, easeOutQuart(cp));
+  pet("string-cat", cp < 1 ? "walk" : "sit", t, cx, B2_FRONT, 5);
+  ctx.restore();
+  // title
+  const a = easeOutQuart(prog(t, 5.2, 6.0));
+  const px = 104, tr = -0.03, w = 700;
+  const s1 = "Introducing ", s2 = "String Pets";
+  const w1 = measure(s1, w, px, SANS, tr), w2 = measure(s2, w, px, SANS, tr);
+  const x0 = (W - w1 - w2) / 2, y = 330 + (1 - a) * 24;
+  text(s1, x0, y, { w, px, track: tr, alpha: a * out });
+  text(s2, x0 + w1, y, { w, px, track: tr, color: COBALT, alpha: a * out });
 }
 
-// ---------- ACT 4 : Resource optimized (34 – 43) ----------
-const ROWS = [
-  { label: "CPU while walking", typ: "Typical Electron pet", tv: "~5.0%", sv: "0.18%", frac: 0.18 / 5.0, note: "0.08% asleep  ·  0.0% when locked", t0: 35.0 },
-  { label: "Memory", typ: "Typical Electron pet", tv: "~250 MB", sv: "9.5 MB", frac: 9.5 / 250, note: "All 18 pets at once: 11.7 MB", t0: 36.2 },
-  { label: "App size", typ: "Typical Electron app", tv: "~150 MB", sv: "140 KB", frac: 0.14 / 150, note: "Universal  ·  arm64 + x86_64", t0: 37.4 },
-];
-function act4(t) {
-  inkStage(t);
-  if (t < 40.0) {
-    const out = prog(t, 39.7, 40.0);
-    const a = easeOut(prog(t, 34.05, 34.5)) * (1 - out);
-    text("RESOURCE OPTIMIZED", 160, 150, { w: 700, px: 24, color: BLUE, alpha: a, ls: 4 });
-    text("50× lighter than a typical desktop pet.", 160, 240, { w: 800, px: 76, color: "#FFFFFF", alpha: a, ls: -2 });
-    text("Pure C & Objective-C AppKit. Zero Electron. Zero WebView.", 160, 300, { w: 400, px: 34, color: "#94A3B8", alpha: easeOut(prog(t, 34.3, 34.8)) * (1 - out) });
-    const BX = 560, BW = 1000;
-    ROWS.forEach((r, i) => {
-      const y = 400 + i * 205; const ra = easeOut(prog(t, r.t0 - 0.4, r.t0)) * (1 - out); if (ra <= 0) return;
-      ctx.save(); ctx.globalAlpha = ra;
-      ctx.fillStyle = "rgba(255,255,255,0.06)"; rrect(140, y - 20, W - 280, 180, 24); ctx.fill();
-      text(r.label, 180, y + 50, { w: 700, px: 38, color: "#FFFFFF" });
-      text(r.note, 180, y + 98, { w: 500, px: 22, color: SKY });
-      const g1 = easeInOut(prog(t, r.t0 - 0.3, r.t0 + 0.4));
-      text(r.typ, BX, y + 22, { w: 500, px: 20, color: "#94A3B8" });
-      rrect(BX, y + 34, Math.max(8, BW * g1), 34, 8); ctx.fillStyle = "#3A4560"; ctx.fill();
-      text(r.tv, BX + BW * g1 + 18, y + 62, { w: 700, px: 28, color: "#CBD5E1" });
-      const g2 = easeOut(prog(t, r.t0 + 0.2, r.t0 + 0.6));
-      text("String Pets", BX, y + 108, { w: 700, px: 20, color: BLUE });
-      const sw = Math.max(10, BW * r.frac) * g2;
-      rrect(BX, y + 120, Math.max(6, sw), 34, 8); ctx.fillStyle = BLUE; ctx.fill();
-      const pop = backOut(prog(t, r.t0 + 0.35, r.t0 + 0.75));
-      ctx.save(); const vx = BX + Math.max(10, BW * r.frac) + 22, vy = y + 150; ctx.translate(vx, vy); ctx.scale(lerp(0.6, 1, pop), lerp(0.6, 1, pop)); ctx.globalAlpha = ra * clamp(pop * 1.5);
-      text(r.sv, 0, 0, { w: 800, px: 44, color: "#FFFFFF" }); ctx.restore();
-      ctx.restore();
-    });
-    // tiny String Cat trotting along the bottom
-    const cx = lerp(-100, W + 100, prog(t, 34.0, 40.0));
-    pet("string-cat", "walk", t, cx, 1040, 3, 0.9 * (1 - out));
-    return;
-  }
-  // end card 40 – 43
-  const lt = t - 40.0; const a = easeOut(prog(lt, 0, 0.45));
-  const floorY = 700;
-  ctx.fillStyle = "rgba(46,151,250,0.18)"; ctx.fillRect(250, floorY, 560, 2);
-  const yx = 690 + Math.sin(lt * 2.6) * 50;
-  thread(threadPath(tt => [690 + Math.sin(tt * 2.6) * 50, floorY - 6], Math.max(0, lt - 0.9), lt, 1 / 120, 6), 6, BLUE, 0.85 * a);
-  ctx.save(); ctx.globalAlpha = a; yarn(yx, floorY - 40, 10, lt, yx); ctx.restore();
-  pet("string-cat", lt % 1.6 < 0.8 ? "special" : "idle", lt % 0.8, 450, floorY, 10, a);
-  const b = easeOut(prog(lt, 0.15, 0.6)), c = easeOut(prog(lt, 0.4, 0.9));
-  text("String Pets", 900, 560 + (1 - b) * 30, { w: 800, px: 160, color: "#FFFFFF", alpha: b, ls: -5 });
-  ctx.save(); ctx.globalAlpha = b; ctx.fillStyle = COBALT; ctx.fillRect(906, 600, R(140 * b), 8); ctx.restore();
-  text("Built for the String team  ·  macOS 11+ Universal", 904, 676 + (1 - c) * 20, { w: 500, px: 38, color: "#CBD5E1", alpha: c });
+// ================= BEAT 3 — three panels (10.0 – 19.5) =================
+const PM = 100, PG = 32, PW = R((W - PM * 2 - PG * 2) / 3), PH = 700, PY = 190;
+const PANEL_T = [10.2, 12.6, 15.0];
+const LABELS = ["Toss & perch", "Click to talk", "Play with yarn"];
+const STAGE_H = 560;          // illustration area height inside each panel; label sits below
+function panelFrame(i, t, draw) {
+  const t0 = PANEL_T[i]; const e = easeOutQuart(prog(t, t0, t0 + 0.7));
+  if (e <= 0) return;
+  const x = PM + i * (PW + PG), y = R(PY + (1 - e) * 28);
+  ctx.save(); ctx.globalAlpha = e;
+  rrect(x, y, PW, PH, 20);
+  ctx.shadowColor = "rgba(17,19,24,0.04)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 6;
+  ctx.fillStyle = "#FFFFFF"; ctx.fill(); ctx.shadowColor = "transparent";
+  ctx.save(); rrect(x, y, PW, PH, 20); ctx.clip();
+  draw(x, y, t - t0);
+  ctx.restore();
+  rrect(x + 0.5, y + 0.5, PW - 1, PH - 1, 20); ctx.strokeStyle = HAIR; ctx.lineWidth = 1; ctx.stroke();
+  hline(x, x + PW, y + STAGE_H, HAIR);
+  text(LABELS[i], x + 40, y + STAGE_H + 86, { w: 600, px: 40, track: -0.02 });
+  ctx.restore();
+}
+// Panel 1: cursor grabs Rohit and tosses him onto a window's top edge.
+function panelToss(x, y, lt) {
+  const floor = y + 470;
+  const win = { x: x + 232, y: y + 210, w: 280, h: 200 };
+  // window silhouette: quiet top bar + traffic dots, nothing else
+  rrect(win.x, win.y, win.w, win.h, 10); ctx.fillStyle = "#FAFAF8"; ctx.fill();
+  ctx.strokeStyle = "#DADAD4"; ctx.lineWidth = 1; rrect(win.x + 0.5, win.y + 0.5, win.w - 1, win.h - 1, 10); ctx.stroke();
+  hline(win.x, win.x + win.w, win.y + 30, "#E6E6E1");
+  ["#FF5F57", "#FEBC2E", "#28C840"].forEach((c, k) => { ctx.beginPath(); ctx.arc(win.x + 18 + k * 18, win.y + 15, 5, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); });
+  hline(x + 40, x + PW - 40, floor, RULE);
+  const S = 5, start = { x: x + 120, y: floor }, lift = { x: x + 150, y: floor - 150 }, land = { x: win.x + 150, y: win.y + 4 };
+  let px = start.x, py = start.y, anim = "idle", fr = null;
+  const grab = 1.0, lifted = 1.55, release = 1.75, landT = 2.55;
+  if (lt >= grab && lt < release) {
+    const k = easeInOutCubic(prog(lt, grab, lifted)); px = lerp(start.x, lift.x, k); py = lerp(start.y, lift.y, k); anim = "drag";
+  } else if (lt >= release && lt < landT) {
+    const k = prog(lt, release, landT); px = lerp(lift.x, land.x, k); py = lerp(lift.y, land.y, k) - Math.sin(k * Math.PI) * 170; anim = "drag";
+  } else if (lt >= landT) { px = land.x; py = land.y; anim = "sit"; }
+  pet("rohit", anim, lt, px, py, S, 1, fr);
+  // cursor: travel to Rohit, grab, drag, release with a small follow-through, then drift away
+  let cx, cy, press = 0;
+  const handle = { dx: -6, dy: -112 };
+  if (lt < grab) { const k = easeInOutCubic(prog(lt, 0.15, grab)); cx = lerp(x + PW - 60, start.x + handle.dx, k); cy = lerp(y + 150, start.y + handle.dy, k); }
+  else if (lt < release) { cx = px + handle.dx; cy = py + handle.dy; press = 1; }
+  else { const k = easeOutQuart(prog(lt, release, release + 0.9)); cx = lerp(lift.x + handle.dx, lift.x + 70, k); cy = lerp(lift.y + handle.dy, lift.y - 160, k); }
+  cursor(cx, cy, press, 1 - prog(lt, 3.4, 3.9));
+}
+// Panel 2: click Logan → he cheers, bubble with a real quote; then String Cat says meow.
+function panelTalk(x, y, lt) {
+  const floor = y + 470;
+  hline(x + 40, x + PW - 40, floor, RULE);
+  const lx = x + 236, catX = x + 410;
+  const click = 0.6;
+  const cheering = lt >= click && lt < click + 1.4;
+  pet("logan", cheering ? "cheer" : "idle", lt, lx, floor, 6);
+  const meowT = 3.9;
+  pet("string-cat", lt > meowT && lt < meowT + 1.0 ? "idle" : "sit", lt, catX, floor, 4);
+  const k = easeInOutCubic(prog(lt, 0.15, click));
+  const cx = lerp(x + PW - 70, lx + 10, k), cy = lerp(y + 130, floor - 90, k);
+  const away = easeOutQuart(prog(lt, click + 0.35, click + 1.2));
+  cursor(cx + away * 60, cy + away * 70, lt >= click && lt < click + 0.18 ? 1 : 0, 1 - prog(lt, 2.4, 2.9));
+  const headY = floor - 28 * 6 - 18;
+  bubble("Did you really need Opus for that?", lx, headY, prog(lt, click + 0.06, click + 0.4) - prog(lt, 3.35, 3.65), 330, x + 28, x + PW - 28);
+  bubble("meow.", catX, floor - 24 * 4 - 10, prog(lt, meowT, meowT + 0.35), 200, x + 28, x + PW - 28);
+}
+// Panel 3: String Cat crouches, bats the single yarn ball off the wall, hops.
+function panelYarn(x, y, lt) {
+  const floor = y + 470;
+  hline(x + 40, x + PW - 40, floor, RULE);
+  const S = 6, catX = x + 150, rest = x + 262, wall = x + PW - 40 - YS * S / 2;
+  const cyc = 4.5, c = lt % cyc;
+  const bat = 0.75, hitWall = 1.45, settle = 3.4;
+  let yx;
+  if (c < bat) yx = rest;
+  else if (c < hitWall) yx = lerp(rest, wall, 1 - Math.pow(1 - prog(c, bat, hitWall), 1.4));
+  else yx = lerp(wall, rest + 8, easeOutQuart(prog(c, hitWall, settle)));
+  const dist = c < hitWall ? yx : 2 * wall - yx;
+  yarn(yx, floor, S, dist);
+  let anim = "idle", fr = null, hop = 0;
+  if (c < bat) { anim = "special"; fr = c < bat * 0.5 ? 0 : 1; }
+  else if (c < bat + 0.25) { anim = "special"; fr = 2; }
+  else if (c < 2.6) { anim = "cheer"; const hp = ((c - bat - 0.25) % 0.6) / 0.6; hop = Math.sin(hp * Math.PI) * 30; }
+  pet("string-cat", anim, lt, catX, floor - R(hop / S) * S, S, 1, fr);
+}
+function beat3(t) {
+  fill(PAPER);
+  const out = 1;
+  ctx.save(); ctx.globalAlpha = out;
+  panelFrame(0, t, panelToss); panelFrame(1, t, panelTalk); panelFrame(2, t, panelYarn);
+  ctx.restore();
+}
+
+// ================= BEAT 4 — optimization (19.5 – 24.8) =================
+const METRICS = [["0.3%", "CPU"], ["10 MB", "RAM"], ["140 KB", "App"]];
+function beat4(t) {
+  fill(NIGHT);
+  const L = 160, Rr = W - 160, colW = (Rr - L) / 3;
+  const h = easeOutQuart(prog(t, 19.9, 20.6));
+  text("Resource optimized.", L, 300 + (1 - h) * 20, { w: 700, px: 88, track: -0.03, color: PAPER, alpha: h });
+  const top = 470, bot = 720;
+  const rule = easeOutQuart(prog(t, 20.2, 21.0));
+  ctx.save(); ctx.globalAlpha = rule;
+  hline(L, L + (Rr - L) * rule, top, NIGHT_RULE);
+  for (let k = 1; k < 3; k++) { ctx.fillStyle = NIGHT_RULE; ctx.fillRect(R(L + colW * k), top + 1, 1, R((bot - top) * rule)); }
+  ctx.restore();
+  METRICS.forEach(([v, lab], k) => {
+    const a = easeOutQuart(prog(t, 20.45 + k * 0.22, 21.15 + k * 0.22));
+    const x = L + colW * k + (k ? 56 : 0), dy = (1 - a) * 18;
+    text(v, x, top + 160 + dy, { w: 600, px: 124, track: -0.035, color: PAPER, alpha: a, tabular: true });
+    text(lab, x, top + 226 + dy, { w: 500, px: 34, color: "#C9CCD3", alpha: a });
+  });
+  // baseline + Ghost Josh snoozing (reads crisply on charcoal)
+  const c = easeOutQuart(prog(t, 21.6, 22.4));
+  ctx.save(); ctx.globalAlpha = c;
+  hline(L, Rr, 960, NIGHT_RULE);
+  pet("josh", "sleep", t, Rr - 70, 960, 4);
+  ctx.restore();
+}
+
+// ================= BEAT 5 — Download today (24.8 – 29.0) =================
+function beat5(t) {
+  fill(PAPER);
+  const lt = t - 24.8;
+  const floor = 600;
+  const a = easeOutQuart(prog(lt, 0.35, 1.0));
+  ctx.save(); ctx.globalAlpha = a;
+  hline(W / 2 - 300, W / 2 + 300, floor, RULE);
+  const blink = (lt % 2.6) < 0.2 ? 1 : 0;
+  pet("string-cat", "sit", lt, W / 2 - 70, floor, 8, 1, blink);
+  yarn(W / 2 + 140, floor, 8, 0);
+  ctx.restore();
+  const b = easeOutQuart(prog(lt, 0.7, 1.4)), c = easeOutQuart(prog(lt, 1.0, 1.7));
+  text("Download today", W / 2, 770 + (1 - b) * 20, { w: 700, px: 112, track: -0.03, align: "center", alpha: b });
+  text("String Pets for macOS", W / 2, 846 + (1 - c) * 14, { w: 500, px: 36, fam: SANS_T, color: MUTED, align: "center", alpha: c });
 }
 
 // ---------- master timeline ----------
-function fadeOverlay(color, a) { if (a <= 0) return; ctx.save(); ctx.globalAlpha = clamp(a); ctx.fillStyle = color; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+function overlay(color, a) { if (a <= 0) return; ctx.save(); ctx.globalAlpha = clamp(a); fill(color); ctx.restore(); }
 function render(t) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
-  if (t < 5.5) act1(t); else if (t < 16.5) act2(t); else if (t < 34.0) act3(t); else act4(t);
-  // act transitions: dip through ink
-  const dips = [5.5, 16.5, 34.0];
-  dips.forEach(d => fadeOverlay(INK, 1 - Math.abs(t - d) / 0.25));
-  fadeOverlay(INK, prog(t, 0, 0.3) < 1 ? 1 - prog(t, 0, 0.3) : 0);
-  fadeOverlay("#000", prog(t, 42.5, 43.0));
+  if (t < 4.0) beat1(t);
+  else if (t < 10.0) beat2(t);
+  else if (t < 19.5) beat3(t);
+  else if (t < 24.8) beat4(t);
+  else beat5(t);
+  // crossfades: beat 3 → night, beat 4 → paper
+  if (t < 19.5) overlay(NIGHT, prog(t, 19.15, 19.5));
+  if (t >= 19.5 && t < 24.8) overlay(PAPER, prog(t, 24.45, 24.8));
+  if (t >= 24.8) overlay(PAPER, 0);
 }
 window.TOTAL_FRAMES = Math.round(DURATION * FPS);
 window.FPS = FPS;

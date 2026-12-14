@@ -9,14 +9,15 @@ const ROOT = dirname(new URL(import.meta.url).pathname);
 const OUT = join(ROOT, "out");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const FFMPEG = "/opt/homebrew/bin/ffmpeg";
-const FPS = 60, TOTAL = 2580; // 43.0s @ 60fps
+const FPS = 60, TOTAL = 1740; // 29.0s @ 60fps
 const WORKERS = 4;
 const args = process.argv.slice(2);
 const LIMIT = args.includes("--frames") ? Number(args[args.indexOf("--frames") + 1]) : TOTAL;
-const KEYFRAMES = [ // [name, seconds]
-  ["kf_01", 4.6], ["kf_02", 7.9], ["kf_03", 10.1], ["kf_04", 12.0], ["kf_05", 15.9],
-  ["kf_06", 16.95], ["kf_07", 18.9], ["kf_08", 21.6], ["kf_09", 24.1], ["kf_10", 26.6],
-  ["kf_11", 29.1], ["kf_12", 31.6], ["kf_13", 33.4], ["kf_14", 38.6], ["kf_15", 42.0],
+const KEYFRAMES = [ // [name, seconds] — covers all 5 beats, each panel entrance, and the final frame
+  ["kf_01_b1_chase", 1.5], ["kf_02_b1_bat", 2.0], ["kf_03_b1_chase", 3.2], ["kf_04_b2_yarn", 4.8], ["kf_05_b2_title", 6.5],
+  ["kf_06_b2_team", 8.5], ["kf_07_b3_panel1_in", 10.6], ["kf_08_b3_panel1", 11.2], ["kf_09_b3_panel2_in", 13.0],
+  ["kf_10_b3_panel2", 13.6], ["kf_11_b3_panel3_in", 15.4], ["kf_12_b3_panel3", 16.2], ["kf_13_b3_meow", 18.2],
+  ["kf_14_b4_metrics", 21.5], ["kf_15_b4_cat", 23.5], ["kf_16_b5_download", 27.0], ["kf_17_final", 28.98],
 ];
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 
