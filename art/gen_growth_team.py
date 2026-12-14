@@ -65,15 +65,6 @@ HAIR = {
         ".....ohhhsssssshho......",
         ".....ohhshhsshhsho......",
     ],
-    "josh": [  # rounded fluffy curly black hair (not a triangle!)
-        ".......oooooooooo.......",
-        ".....oohhhHhhHhhhoo.....",
-        "....ohhhHhhhhhhHhhho....",
-        "....ohhhhhhhhhhhhhho....",
-        ".....ohhhhhhhhhhhho.....",
-        ".....ohhhhhhhhhhhho.....",
-        ".....ohhsssssssssho.....",
-    ],
     "yash": [
         "........................",
         "........oo.ooo.oo.......",
@@ -127,8 +118,6 @@ PALETTES = {
               "T": "#15171F", "i": "#C8D0DC", "p": "#3B67A2", "k": "#E4E8F0", "x": "#E8742A", "y": "#7A3410"},
     "arya": {"s": "#DDA982", "S": "#B8845E", "h": "#15151B", "H": "#2E303D", "t": "#566341",
              "T": "#3C462C", "i": "#ECECE6", "p": "#2B2D34", "k": "#E8E6DE", "x": "#8CC8FF", "y": "#FFFFFF"},
-    "josh": {"s": "#9A6440", "S": "#7A4C2E", "h": "#14151B", "H": "#33343F", "t": "#7A2E3F",
-             "T": "#571E2B", "i": "#F4F7FC", "p": "#232B3D", "k": "#ECEFF4", "x": "#F2C230", "y": "#B8860B"},
     "yash": {"s": "#B07A52", "S": "#8E5E3C", "h": "#17171D", "H": "#383946", "t": "#2B3A5E",
              "T": "#1D2844", "i": "#F4F7FC", "p": "#252B3B", "k": "#E6E8EE", "x": "#F2C230", "y": "#FFFFFF"},
     "laika": {"a": "#8A5530", "s": "#DDAA7E", "S": "#BC875E", "h": "#4A2C1C", "H": "#A8703E", "t": "#1E2A5C",
@@ -211,14 +200,6 @@ def base(pid):
         for x in (7, 8, 14, 15):
             g[10][x] = "S"
         g[9][11] = g[9][12] = "S"
-    if pid == "josh":  # big wide grin + casual burgundy crewneck sweater over white tee collar
-        g[10][10] = "m"; g[10][11] = g[10][12] = "w"; g[10][13] = "m"
-        for y in range(13, 21):
-            g[y][11] = "t"; g[y][12] = "t"
-        g[13][10] = g[13][11] = g[13][12] = g[13][13] = "i"  # crisp white tee collar peeking out
-        g[14][10] = g[14][13] = "T"  # ribbed crewneck collar shadow
-        for x in range(8, 16):
-            g[20][x] = "T"  # ribbed sweatshirt hem
     if pid == "yash":
         g[10][13] = "m"
     if pid == "mark":  # blue eyes
@@ -361,6 +342,8 @@ SPARK = [".x.", "xyx", ".x."]
 
 
 def make_pet(pid):
+    if pid == "josh":
+        return make_josh()
     b = base(pid)
     lk = pid == "laika"
     leg = "s" if lk else "p"
@@ -462,17 +445,6 @@ def make_pet(pid):
             stamp(f[3], 20, 0, ["a.a", ".y.", "a.a"])
             eyes(f[2], "happy", -1); grin(f[2], -1)
             f[3][10][13] = "m"
-        elif pid == "josh":  # trophy celebration hop
-            trophy = ["ooooo", "oxxxo", ".oyo.", "ooooo"]
-            for i in (1, 2, 3):
-                arms_up(f[i], "right")
-                stamp(f[i], 19, 0, trophy)
-            f[2] = shift(f[2], -1)
-            stamp(f[2], 19, 0, trophy)
-            stamp(f[2], 14, 0, SPARK)
-            eyes(f[2], "happy", -1)
-            stamp(f[3], 1, 1, SPARK)
-            eyes(f[3], "happy")
         elif pid == "yash":  # peace sign hop
             for i in (1, 2, 3):
                 arms_up(f[i], "right")
@@ -528,11 +500,171 @@ def make_pet(pid):
     return compile_pet(pid, W, H, palette(pid), anims)
 
 
+# ---------------------------------------------------------------------------
+# Josh: floating pixel-art ghost. Hand-tuned silhouette mask -> auto crisp
+# 4-neighbour outline, soft spectral translucency (#RRGGBBAA), wavy 3-tail hem.
+# Sprites face right (engine mirrors when facingLeft).
+# ---------------------------------------------------------------------------
+JOSH_PAL = {
+    "o": "#1E2740F0",  # crisp dark-slate spectral outline
+    "O": "#34466EC0",  # softer wispy outline around the tail tips
+    "b": "#F4F8FFE8",  # bright ghost body
+    "B": "#C7DDF8E0",  # icy-blue shading
+    "q": "#A5C8F5C8",  # translucent wispy hem/tail
+    "e": "#141824FF",  # dark glossy eyes / mouth
+    "w": "#FFFFFFFF",  # catchlight / gloss
+    "p": "#F5A8C4D8",  # pale-pink blush
+    "r": "#E3708FFF",  # tongue
+    "c": "#6EC1FFE0",  # icy cyan glow
+    "C": "#DDF4FFF0",  # sparkle core
+}
+GHOST_DOME = [3, 5, 6, 7, 7]  # interior half-widths of the rounded head (centre x=11.5)
+GHOST_TAIL = [2, 3, 3, 2, 1, 1]  # period-6 hem wave -> 3 rounded tails over 16 cols
+GSPARK = [".c.", "cCc", ".c."]
+
+
+def ghost(top, length=16, wave=0, lean=0, puff=0, arms="rest", tail_add=0, tail_max=3, arm_dy=0):
+    """Build a ghost grid. Body interior rows top..top+length, tails below."""
+    hem = top + length
+    mask = set()
+    lean_until = top + length // 2  # upper half glides ahead when leaning
+    for y in range(top, hem + 1):
+        i = y - top
+        hw = (GHOST_DOME[i] if i < len(GHOST_DOME) else 8) + (puff if i >= 1 else 0)
+        sx = lean if y < lean_until else 0
+        for x in range(12 - hw + sx, 12 + hw + sx):
+            mask.add((x, y))
+    hwb = 8 + puff
+    for x in range(12 - hwb, 12 + hwb):
+        d = min(tail_max, GHOST_TAIL[(x - (12 - hwb) + wave) % 6] + tail_add)
+        for k in range(1, d + 1):
+            mask.add((x, hem + k))
+    # stubby little ghost arms (merged into the silhouette so the outline wraps them)
+    x0, x1 = 12 - hwb, 11 + hwb  # leftmost / rightmost body interior column
+    ay = top + 9 + arm_dy
+    shapes = {
+        "rest": [(-1, 0), (-1, 1)],
+        "up": [(-1, 0), (-1, -1), (-2, -1), (-2, -2), (-3, -2), (-3, -3), (-2, -3)],
+        "boo": [(-1, -1), (-1, -2), (-2, -2), (-2, -3), (-3, -3), (-2, -4), (-3, -4), (-3, -5), (-4, -5), (-4, -6)],
+        "out": [(-1, 0), (-2, 0), (-3, 0), (-1, 1), (-2, 1), (-3, -1)],
+        "out2": [(-1, 0), (-2, 0), (-3, 0), (-1, 1), (-2, 1), (-3, 1)],
+        "none": [],
+    }
+    for dx, dy in shapes[arms]:
+        mask.add((x0 + dx, ay + dy))
+        mask.add((x1 - dx, ay + dy))
+    g = [["."] * W for _ in range(H)]
+    for y in range(H):
+        for x in range(W):
+            if (x, y) in mask:
+                if y > hem:
+                    ch = "q"
+                elif y == hem or (x + 1, y) not in mask or ((x + 2, y) not in mask and y > top + 3):
+                    ch = "B"
+                else:
+                    ch = "b"
+                g[y][x] = ch
+            elif any(n in mask for n in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))):
+                g[y][x] = "O" if y > hem + 1 else "o"
+    sx = lean
+    for x, y in ((8 + sx - puff, top + 1), (9 + sx - puff, top + 1), (7 + sx - puff, top + 2)):
+        if g[y][x] in "bB":
+            g[y][x] = "w"  # glossy top-left highlight
+    return g
+
+
+def gface(g, top, eyes="open", mouth="smile", sx=0, blush=True):
+    y0 = top + 5
+    ym = y0 + 4
+
+    def px(x, y, ch):
+        if 0 <= y < H and 0 <= x + sx < W:
+            g[y][x + sx] = ch
+
+    for ex in (8, 14):
+        if eyes == "open":
+            for dy in range(3):
+                px(ex, y0 + dy, "e"); px(ex + 1, y0 + dy, "e")
+            px(ex, y0, "w")
+        elif eyes == "blink":
+            px(ex - 1, y0 + 2, "e"); px(ex, y0 + 2, "e"); px(ex + 1, y0 + 2, "e"); px(ex + 2, y0 + 2, "e")
+        elif eyes == "happy":
+            px(ex - 1, y0 + 2, "e"); px(ex, y0 + 1, "e"); px(ex + 1, y0 + 1, "e"); px(ex + 2, y0 + 2, "e")
+        elif eyes == "closed":
+            px(ex - 1, y0 + 1, "e"); px(ex, y0 + 2, "e"); px(ex + 1, y0 + 2, "e"); px(ex + 2, y0 + 1, "e")
+        elif eyes == "wide":
+            for x in (ex, ex + 1):
+                px(x, y0 - 1, "e"); px(x, y0 + 2, "e"); px(x, y0, "w"); px(x, y0 + 1, "w")
+            for y in (y0, y0 + 1):
+                px(ex - 1, y, "e"); px(ex + 2, y, "e")
+            px(ex + 1, y0 + 1, "e")  # pupils glance forward
+    if blush:
+        for bx in (6, 7, 16, 17):
+            px(bx, ym - 1, "p")
+    if mouth == "smile":
+        px(10, ym, "e"); px(13, ym, "e"); px(11, ym + 1, "e"); px(12, ym + 1, "e")
+    elif mouth == "o":
+        for x in (11, 12):
+            px(x, ym, "e"); px(x, ym + 1, "e")
+    elif mouth == "grin":
+        for x in (10, 11, 12, 13):
+            px(x, ym, "e")
+        px(10, ym + 1, "e"); px(11, ym + 1, "r"); px(12, ym + 1, "r"); px(13, ym + 1, "e")
+        px(11, ym + 2, "e"); px(12, ym + 2, "e")
+    elif mouth == "boo":
+        px(11, ym, "e"); px(12, ym, "e")
+        for y in (ym + 1, ym + 2):
+            px(10, y, "e"); px(11, y, "e"); px(12, y, "e"); px(13, y, "e")
+        px(11, ym + 2, "r"); px(12, ym + 2, "r")
+        px(11, ym + 3, "e"); px(12, ym + 3, "e")
+    elif mouth == "tiny":
+        px(11, ym + 1, "e"); px(12, ym + 1, "e")
+    return g
+
+
+def make_josh():
+    def G(top, eyes="open", mouth="smile", **kw):
+        g = ghost(top, **kw)
+        return gface(g, top, eyes, mouth, sx=kw.get("lean", 0))
+
+    idle = [G(4), G(5, wave=1)]
+    walk = [G(t, wave=w, lean=1) for t, w in ((4, 0), (4, 1), (5, 3), (5, 4))]
+    for i, f in enumerate(walk):  # trailing spectral wisps behind the glide
+        stamp(f, 0, 19 + (i % 2), ["q", ".", "q"] if i < 2 else [".", "q", "."])
+        stamp(f, 1, 22 - (i % 2), ["q"])
+    sit = [G(10, "happy", length=13, puff=1, tail_max=2, wave=0),
+           G(10, "happy", length=13, puff=1, tail_max=2, wave=1)]
+    cheer = [G(3, "happy", "grin", arms="up"), G(2, "happy", "grin", arms="up", wave=1)]
+    stamp(cheer[0], 0, 0, GSPARK); stamp(cheer[0], 20, 13, GSPARK)
+    stamp(cheer[1], 21, 0, GSPARK); stamp(cheer[1], 0, 12, GSPARK)
+    sleep = [G(6, "closed", "tiny"), G(7, "closed", "tiny", wave=1)]
+    stamp(sleep[0], 18, 1, [r.replace("o", "c") for r in ZSMALL])
+    stamp(sleep[1], 16, 2, [r.replace("o", "c") for r in ZSMALL])
+    stamp(sleep[1], 20, 0, [r.replace("o", "c") for r in ZBIG])
+    drag = [G(3, "wide", "o", arms="out", tail_add=1, tail_max=4, wave=0),
+            G(3, "wide", "o", arms="out2", arm_dy=1, tail_add=1, tail_max=4, wave=3)]
+    special = [
+        G(9, "happy", "tiny", length=13, puff=1, tail_max=2),
+        G(3, "open", "boo", puff=1, arms="boo", length=17, wave=1),
+        G(2, "open", "boo", puff=1, arms="boo", length=18, wave=3),
+        G(4, "happy", "grin", arms="rest", wave=0),
+    ]
+    stamp(special[1], 0, 0, GSPARK); stamp(special[1], 21, 1, GSPARK)
+    stamp(special[2], 21, 0, GSPARK); stamp(special[2], 0, 2, GSPARK)
+    for x, y in ((1, 16), (0, 18), (22, 15), (23, 17), (1, 8), (22, 8)):
+        special[2][y][x] = "c"  # glowing icy aura wisps
+    stamp(special[3], 20, 2, ["c"]); stamp(special[3], 2, 3, ["c"])
+    anims = {"idle": idle, "walk": walk, "sit": sit, "cheer": cheer,
+             "sleep": sleep, "drag": drag, "special": special}
+    anims = {k: [to_rows(g) for g in v] for k, v in anims.items()}
+    return compile_pet("josh", W, H, JOSH_PAL, anims)
+
+
 PET_IDS = ["brian", "arya", "josh", "yash", "laika", "ashish", "brenna", "mark"]
 
 
 def main():
-    pets = [make_pet(pid) for pid in PET_IDS]
+    pets = [make_josh() if pid == "josh" else make_pet(pid) for pid in PET_IDS]
     emit_c_module(
         os.path.join(ROOT, "src", "sprites_growth_team.h"),
         os.path.join(ROOT, "src", "sprites_growth_team.c"),
