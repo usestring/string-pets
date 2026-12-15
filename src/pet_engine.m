@@ -3,6 +3,7 @@
 #import "yarn_ball.h"
 #import "window_perch.h"
 #import "exhaust.h"
+#import "dock_bin.h"
 #import <QuartzCore/QuartzCore.h>
 
 static NSString *first_name(const PetDefinition *def) {
@@ -255,7 +256,15 @@ BOOL pe_can_buy(long coins, const PEShopItem *item) { return item && coins >= it
 - (NSPoint)spawnPoint {
     NSRect vis = NSScreen.mainScreen.visibleFrame;
     double w = 28.0 * _scale;
-    return NSMakePoint(frand(NSMinX(vis) + w, NSMaxX(vis) - 2 * w), NSMaxY(vis) - 40.0 * _scale);
+    return [self spawnPointAbove:NSMakePoint(frand(NSMinX(vis) + w, NSMaxX(vis) - 2 * w), NSMidY(vis))];
+}
+
+/* straight above `spot`, near the top of its screen: where a pet drops in from */
+- (NSPoint)spawnPointAbove:(NSPoint)spot {
+    NSRect vis = NSScreen.mainScreen.visibleFrame;
+    for (NSScreen *sc in NSScreen.screens)
+        if (NSPointInRect(spot, sc.frame)) vis = sc.visibleFrame;
+    return NSMakePoint(spot.x, NSMaxY(vis) - 40.0 * _scale);
 }
 
 - (void)removePet:(Pet *)p {
@@ -791,17 +800,20 @@ BOOL pe_can_buy(long coins, const PEShopItem *item) { return item && coins >= it
     [self wake:p];
     p->perched = NO;
     [self enter:p behavior:PB_DRAG duration:0];
+    db_drag_began(p);
     [self updateCadence];
 }
 
 - (void)pet:(Pet *)p draggedTo:(NSPoint)o {
     p->x = o.x; p->y = o.y;
     [p render];
+    db_drag_moved(p);
     pw_tx_flush();
     if (p.bubble.visible) [p.bubble followRect:[p frameRect]];
 }
 
 - (void)pet:(Pet *)p dragEndedWithVelocity:(NSPoint)v {
+    if (db_drag_ended(p)) { [self binPet:p]; return; }
     double capX = 1400, capY = 1600;
     p->vx = MAX(-capX, MIN(capX, v.x));
     p->vy = MAX(-capY, MIN(capY, v.y));
@@ -811,6 +823,26 @@ BOOL pe_can_buy(long coins, const PEShopItem *item) { return item && coins >= it
     [self played:PE_PLAY_TOSS];
     _lastTick = CACurrentMediaTime();
     wp_invalidate();
+    [self updateCadence];
+}
+
+/* Let go over the Dock's Bin: its look hops in, and a different person drops in from above the spot it was picked
+ * up from, taking its slot in the squad. Nothing touches the real Bin, and it earns no coins. */
+- (void)binPet:(Pet *)p {
+    NSArray<NSString *> *squad = [self activeIds];
+    NSString *thrown = @(p->def->id), *pick = db_pick(squad, thrown, arc4random());
+    db_throw(p);
+    [self removePet:p];
+    if (!pick) return;
+    NSPoint at = [self spawnPointAbove:db_drag_home()];
+    Pet *q = [self petWithId:pick]; /* already out only when every person is: that one moves over */
+    if (q) { q->x = at.x; q->y = at.y; [self dropPet:q]; }
+    else q = [self addPet:pick at:at];
+    if (!q) return;
+    [_pets removeObject:q];
+    [_pets insertObject:q atIndex:MIN([db_swap(squad, thrown, pick) indexOfObject:pick], _pets.count)];
+    wp_invalidate();
+    [self savePreferences];
     [self updateCadence];
 }
 

@@ -40,6 +40,8 @@ void pw_overlay_poll(void);
  * every overlay click-through again. Engine calls stop whenever fps == 0. */
 void pw_overlay_monitor_start(BOOL ownTimer); /* ownTimer=NO: the caller's tick polls instead (PE_TICK_POLL_FPS) */
 void pw_overlay_monitor_stop(void);
+/* YES lifts the overlays just above the Dock, so a dragged or thrown pet shows over it; NO puts them back. */
+void pw_overlay_above_dock(BOOL above);
 
 @interface Pet : NSObject {
 @public
@@ -62,6 +64,7 @@ void pw_overlay_monitor_stop(void);
 - (CGSize)size;
 - (NSRect)frameRect;
 - (BOOL)hitAt:(NSPoint)globalPoint; /* pixel-accurate */
+- (CGImageRef)currentImage;         /* the frame it shows now; the pet owns it */
 - (void)showFlame:(int)frame flipped:(BOOL)flipped nozzle:(int)n; /* a frame of g_jet_flame under nozzle n; -1 hides it */
 - (void)render;
 - (void)dismiss;

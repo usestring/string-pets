@@ -61,6 +61,10 @@ static NSPoint s_lastMouse = {-1e9, -1e9};
 #define PW_POLL_LEEWAY_SEC 0.025
 static dispatch_source_t s_pollTimer = nil;
 static BOOL s_pollRunning = NO;
+static BOOL s_aboveDock = NO;
+
+/* floating, or while lifted, between the Dock (level 20) and the menu bar */
+static NSWindowLevel pw_level(void) { return s_aboveDock ? NSMainMenuWindowLevel - 1 : NSFloatingWindowLevel; }
 
 @interface PetOverlayWindow : NSPanel
 @end
@@ -199,7 +203,7 @@ void pw_overlay_rebuild(void) {
         w.opaque = NO;
         w.hasShadow = NO;
         w.backgroundColor = NSColor.clearColor;
-        w.level = NSFloatingWindowLevel;
+        w.level = pw_level();
         w.ignoresMouseEvents = YES;
         w.acceptsMouseMovedEvents = YES;
         w.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary |
@@ -267,6 +271,12 @@ void pw_overlay_monitor_stop(void) {
     s_mouseCaptured = NO;
     for (int i = 0; i < s_n; i++)
         if (!s_ignore[i]) { s_wins[i].ignoresMouseEvents = YES; s_ignore[i] = YES; }
+}
+
+void pw_overlay_above_dock(BOOL above) {
+    if (above == s_aboveDock) return;
+    s_aboveDock = above;
+    for (int i = 0; i < s_n; i++) s_wins[i].level = pw_level();
 }
 
 static void pw_hover_at(NSPoint m) {
