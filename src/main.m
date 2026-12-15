@@ -62,10 +62,27 @@ static int selftest(void) {
         if (!d->quotes || d->quotes->count == 0) { printf("FAIL %s quotes\n", ids[i]); fails++; }
     }
     if (g_yarn_sprite.size != PET_YARN_SIZE || g_yarn_sprite.frame_count == 0) { printf("FAIL yarn\n"); fails++; }
-    /* the jetpack: String Cat's hover pose and a flame of at least six frames running short to long, since the
-     * engine picks short ones to hover, the middle ones to sink and long ones to brake */
+    /* the jetpack: String Cat's hover pose, two frames so its paws wiggle, and a flame of at least six frames
+     * running short to long, since the engine picks short ones to hover, the middle ones to sink and long ones
+     * to brake */
     const PetDefinition *cat = pet_find_by_id("string-cat");
-    if (!cat || !cat->sprite || cat->sprite->frame_counts[PET_ANIM_HOVER] == 0) { printf("FAIL jetpack hover frames\n"); fails++; }
+    const PetSpriteData *cs = cat ? cat->sprite : NULL;
+    int hoverFrames = cs ? cs->frame_counts[PET_ANIM_HOVER] : 0;
+    if (hoverFrames < 2) { printf("FAIL jetpack hover frames\n"); fails++; }
+    /* one flame per tank, one either side of the middle. In every hover frame each anchor is inside the sprite,
+     * right under a drawn pixel (its tank's nozzle) with nothing drawn below it in that column, so the flame
+     * leaves the bottom of the tank and clears the legs */
+    if (g_jet_flame.anchor_count != 2) { printf("FAIL jetpack nozzles %d\n", g_jet_flame.anchor_count); fails++; }
+    for (int n = 0; cs && n < g_jet_flame.anchor_count && n < PET_FX_MAX_ANCHORS; n++) {
+        int ax = g_jet_flame.at[n].x, ay = g_jet_flame.at[n].y, w = cs->width;
+        BOOL ok = ax < w && ay >= 1 && ay < cs->height && (n == 0 ? 2 * ax < w : 2 * ax > w);
+        for (int f = 0; ok && f < hoverFrames && f < PET_MAX_FRAMES_PER_ANIM; f++) {
+            const uint8_t *px = cs->frames[PET_ANIM_HOVER][f];
+            ok = px && px[(ay - 1) * w + ax] != 0;
+            for (int y = ay + 1; ok && y < cs->height; y++) ok = px[y * w + ax] == 0;
+        }
+        if (!ok) { printf("FAIL jetpack nozzle %d at %d,%d\n", n, ax, ay); fails++; }
+    }
     if (g_jet_flame.frame_count < 6 || g_jet_flame.frame_count > PET_FX_MAX_FRAMES) { printf("FAIL jetpack flame count\n"); fails++; }
     for (int f = 0; f < g_jet_flame.frame_count && f < PET_FX_MAX_FRAMES; f++) {
         CGImageRef img = pet_decode_frame(g_jet_flame.frames[f], g_jet_flame.width, g_jet_flame.height, g_jet_flame.palette);

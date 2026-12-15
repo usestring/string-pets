@@ -182,7 +182,10 @@ def compile_yarn(palette_map, frames, size=8):
 
 def compile_fx(name, palette_map, frames, width, height, at):
     """Compile an effect sprite with its own palette (1..8 frames, padded to `height` rows) that a pet wears:
-    `at` = (column, row) of the wearer's sprite pixel its top row's center column sits on."""
+    `at` = one (column, row) per copy worn (1..2), the wearer's sprite pixel that copy's top row's center
+    column sits on."""
+    if not 1 <= len(at) <= 2:
+        raise ValueError(f"{name}: must have 1..2 anchors (PET_FX_MAX_ANCHORS in pet_types.h)")
     char_to_idx = {".": 0}
     palette_rgba = [(0, 0, 0, 0)]
     for ch, color in palette_map.items():
@@ -288,8 +291,8 @@ def emit_c_module(header_path, source_path, guard_name, pets, yarn=None, fx=()):
         c_lines.append(f"const PetFxSprite g_{e['name']} = {{")
         c_lines.append(f"    .width = {w},")
         c_lines.append(f"    .height = {h},")
-        c_lines.append(f"    .at_x = {e['at'][0]},")
-        c_lines.append(f"    .at_y = {e['at'][1]},")
+        c_lines.append(f"    .anchor_count = {len(e['at'])},")
+        c_lines.append("    .at = {" + ", ".join(f"{{{x}, {y}}}" for x, y in e["at"]) + "},")
         c_lines.append("    .palette = {")
         for r, g, b, a in e["palette"]:
             c_lines.append(f"        {{{r}, {g}, {b}, {a}}},")

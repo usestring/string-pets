@@ -65,7 +65,7 @@ void pw_overlay_above_dock(BOOL above);
 - (NSRect)frameRect;
 - (BOOL)hitAt:(NSPoint)globalPoint; /* pixel-accurate */
 - (CGImageRef)currentImage;         /* the frame it shows now; the pet owns it */
-- (void)showFlame:(int)frame flipped:(BOOL)flipped; /* a frame of g_jet_flame under the nozzle; -1 hides it */
+- (void)showFlame:(int)frame flipped:(BOOL)flipped nozzle:(int)n; /* a frame of g_jet_flame under nozzle n; -1 hides it */
 - (void)render;
 - (void)dismiss;
 @end

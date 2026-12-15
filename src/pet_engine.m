@@ -77,8 +77,8 @@ BOOL pe_can_buy(long coins, const PEShopItem *item) { return item && coins >= it
     double _rideUntil, _rideFastUntil, _rideCheckAt; /* DBL_MAX while the button is down in another app */
     double _interval, _lastTick, _nextAutoQuote, _socialCooldown;
     NSRect _scrFrame[8], _scrVis[8];
-    int _nScreens, _flameFrame;
-    double _awake, _paidAt[PE_PLAY_COUNT], _flameClock, _emberClock, _smokeClock;
+    int _nScreens, _flameFrame[PET_FX_MAX_ANCHORS];
+    double _awake, _paidAt[PE_PLAY_COUNT], _flameClock, _emberClock[PET_FX_MAX_ANCHORS], _smokeClock[PET_FX_MAX_ANCHORS];
     NSMutableSet<NSString *> *_owned, *_equipped;
 }
 
@@ -484,7 +484,7 @@ BOOL pe_can_buy(long coins, const PEShopItem *item) { return item && coins >= it
                 }
             }
             if (p->behavior == PB_FALL) [p advanceAnim:dt fps:10];
-            if (p->behavior == PB_HOVER) [self exhaust:p dt:dt];
+            if (p->behavior == PB_HOVER) { [p advanceAnim:dt fps:4]; [self exhaust:p dt:dt]; } /* paws wiggle in turn */
             return;
         }
         default: break;
@@ -559,42 +559,49 @@ BOOL pe_can_buy(long coins, const PEShopItem *item) { return item && coins >= it
     p->lift = sink < 0 ? p->lift * keep : _scale * (1 - cos(2 * M_PI / 1.6 * p->stateTime));
 }
 
-/* global point under the nozzle of the hover pose */
-- (NSPoint)nozzle:(Pet *)p {
+/* global point under nozzle n of the hover pose */
+- (NSPoint)nozzle:(Pet *)p at:(int)n {
     const PetFxSprite *fx = &g_jet_flame;
-    double col = p->facingLeft ? p->def->sprite->width - fx->at_x - 0.5 : fx->at_x + 0.5;
-    return NSMakePoint(p->x + col * _scale, p->y + p->lift + (p->def->sprite->height - fx->at_y) * _scale);
+    double col = p->facingLeft ? p->def->sprite->width - fx->at[n].x - 0.5 : fx->at[n].x + 0.5;
+    return NSMakePoint(p->x + col * _scale, p->y + p->lift + (p->def->sprite->height - fx->at[n].y) * _scale);
 }
 
-/* The flame follows the thrust (its frames run short to long): short while hovering, medium while sinking,
- * long while braking after a toss, each time a random other frame of the three, sometimes mirrored, so it
- * never loops. Embers and smoke leave the tip at rates that follow the thrust too. */
+/* The flames follow the thrust (their frames run short to long): short while hovering, medium while sinking,
+ * long while braking after a toss. Each nozzle picks its own frame, each time a random other one of the three,
+ * sometimes mirrored, so the two never flicker in step and never loop. Embers and smoke leave each tip at rates
+ * that follow the thrust too, at jittered intervals so the tanks do not puff in time. */
 - (void)exhaust:(Pet *)p dt:(double)dt {
+    const PetFxSprite *fx = &g_jet_flame;
     BOOL braking = hypot(p->vx, p->vy) > PE_BRAKE_SPEED * _scale, sinking = p->stateTime <= 0;
-    int lo = MIN(braking ? 3 : sinking ? 2 : 0, g_jet_flame.frame_count - 3);
-    _flameClock -= dt;
-    if (_flameClock <= 0 || _flameFrame < lo || _flameFrame > lo + 2) {
-        int f = lo + (int)arc4random_uniform(3);
-        if (f == _flameFrame) f = lo + (f - lo + 1 + (int)arc4random_uniform(2)) % 3;
-        _flameFrame = f;
-        _flameClock = 1 / PE_FLIGHT_FPS;
-        [p showFlame:f flipped:arc4random_uniform(2)];
-    }
-    NSPoint tip = [self nozzle:p];
-    tip.y -= pe_flame_length(_flameFrame) * _scale;
+    int lo = MIN(braking ? 3 : sinking ? 2 : 0, fx->frame_count - 3);
+    BOOL relight = (_flameClock -= dt) <= 0;
+    if (relight) _flameClock = 1 / PE_FLIGHT_FPS;
     double ember = braking ? 0.06 : sinking ? 0.25 : 0.5, smoke = braking ? 0.1 : sinking ? 0.35 : 0.7;
-    for (_emberClock -= dt; _emberClock <= 0; _emberClock += ember) ex_emit(tip, NO, _scale);
-    for (_smokeClock -= dt; _smokeClock <= 0; _smokeClock += smoke) ex_emit(tip, YES, _scale);
+    for (int n = 0; n < fx->anchor_count && n < PET_FX_MAX_ANCHORS; n++) {
+        int f = _flameFrame[n];
+        if (relight || f < lo || f > lo + 2) {
+            int pick = lo + (int)arc4random_uniform(3);
+            if (pick == f) pick = lo + (pick - lo + 1 + (int)arc4random_uniform(2)) % 3;
+            _flameFrame[n] = f = pick;
+            [p showFlame:f flipped:arc4random_uniform(2) nozzle:n];
+        }
+        NSPoint tip = [self nozzle:p at:n];
+        tip.y -= pe_flame_length(f) * _scale;
+        for (_emberClock[n] -= dt; _emberClock[n] <= 0; _emberClock[n] += ember * frand(0.5, 1.5)) ex_emit(tip, NO, _scale);
+        for (_smokeClock[n] -= dt; _smokeClock[n] <= 0; _smokeClock[n] += smoke * frand(0.5, 1.5)) ex_emit(tip, YES, _scale);
+    }
     _exhaustLive = YES;
 }
 
-/* landing, a grab or taking it off: the flame cuts out in a puff of smoke and sparks */
+/* landing, a grab or taking it off: both flames cut out in a puff of smoke and sparks */
 - (void)cutEngine:(Pet *)p {
-    NSPoint n = [self nozzle:p];
-    for (int i = 0; i < 5; i++) ex_emit(n, i < 3, _scale);
+    for (int n = 0; n < g_jet_flame.anchor_count && n < PET_FX_MAX_ANCHORS; n++) {
+        NSPoint at = [self nozzle:p at:n];
+        for (int i = 0; i < 3; i++) ex_emit(at, i < 2, _scale);
+        [p showFlame:-1 flipped:NO nozzle:n];
+    }
     _exhaustLive = YES;
-    _flameClock = 0; /* the next flight lights its flame on its first tick */
-    [p showFlame:-1 flipped:NO];
+    _flameClock = 0; /* the next flight lights its flames on its first tick */
     p->lift = 0;
 }
 

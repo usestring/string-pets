@@ -297,7 +297,7 @@ static CGImageRef s_flameImgs[PET_FX_MAX_FRAMES]; /* decoded once, shared, never
     CGImageRef _shown;
     BOOL _shownFlip, _dirtyGeom;
     long _shownX, _shownY;
-    CALayer *_layer, *_flame;
+    CALayer *_layer, *_flames[PET_FX_MAX_ANCHORS];
 }
 
 - (instancetype)initWithDefinition:(const PetDefinition *)d scale:(int)s {
@@ -320,12 +320,12 @@ static CGImageRef s_flameImgs[PET_FX_MAX_FRAMES]; /* decoded once, shared, never
 - (CGSize)size { return CGSizeMake(def->sprite->width * scale, def->sprite->height * scale); }
 - (NSRect)frameRect { CGSize s = [self size]; return NSMakeRect(x, y + lift, s.width, s.height); }
 
-/* the flame is a sublayer, so it moves and mirrors with the pet; it may hang below the pet's bounds */
-- (void)layoutFlame {
+/* each flame is a sublayer, so it moves and mirrors with the pet; it may hang below the pet's bounds */
+- (void)layoutFlame:(int)n {
     const PetFxSprite *fx = &g_jet_flame;
-    double w = fx->width * scale, h = fx->height * scale, top = (def->sprite->height - fx->at_y) * scale;
-    _flame.bounds = CGRectMake(0, 0, w, h); /* not frame: the flame may carry a flip transform */
-    _flame.position = CGPointMake((fx->at_x - fx->width / 2) * scale + w / 2, top - h / 2);
+    double w = fx->width * scale, h = fx->height * scale, top = (def->sprite->height - fx->at[n].y) * scale;
+    _flames[n].bounds = CGRectMake(0, 0, w, h); /* not frame: the flame may carry a flip transform */
+    _flames[n].position = CGPointMake((fx->at[n].x - fx->width / 2) * scale + w / 2, top - h / 2);
 }
 
 - (void)setScale:(int)s {
@@ -333,29 +333,32 @@ static CGImageRef s_flameImgs[PET_FX_MAX_FRAMES]; /* decoded once, shared, never
     CGSize sz = [self size];
     pw_tx_touch();
     _layer.bounds = CGRectMake(0, 0, sz.width, sz.height);
-    if (_flame) [self layoutFlame];
+    for (int n = 0; n < PET_FX_MAX_ANCHORS; n++)
+        if (_flames[n]) [self layoutFlame:n];
     _dirtyGeom = YES;
 }
 
-- (void)showFlame:(int)f flipped:(BOOL)flipped {
+- (void)showFlame:(int)f flipped:(BOOL)flipped nozzle:(int)n {
     const PetFxSprite *fx = &g_jet_flame;
+    if (n < 0 || n >= fx->anchor_count || n >= PET_FX_MAX_ANCHORS) return;
+    CALayer *l = _flames[n];
     if (f < 0 || f >= fx->frame_count) {
-        if (_flame && !_flame.hidden) { pw_tx_touch(); _flame.hidden = YES; }
+        if (l && !l.hidden) { pw_tx_touch(); l.hidden = YES; }
         return;
     }
     pw_tx_touch();
-    if (!_flame) {
-        _flame = [CALayer layer];
-        _flame.magnificationFilter = kCAFilterNearest;
-        _flame.contentsScale = 1.0;
-        _flame.actions = _layer.actions;
-        [_layer addSublayer:_flame];
-        [self layoutFlame];
+    if (!l) {
+        l = _flames[n] = [CALayer layer];
+        l.magnificationFilter = kCAFilterNearest;
+        l.contentsScale = 1.0;
+        l.actions = _layer.actions;
+        [_layer addSublayer:l];
+        [self layoutFlame:n];
     }
     if (!s_flameImgs[f]) s_flameImgs[f] = pet_decode_frame(fx->frames[f], fx->width, fx->height, fx->palette);
-    _flame.contents = (__bridge id)s_flameImgs[f];
-    _flame.transform = flipped ? CATransform3DMakeScale(-1, 1, 1) : CATransform3DIdentity;
-    _flame.hidden = NO;
+    l.contents = (__bridge id)s_flameImgs[f];
+    l.transform = flipped ? CATransform3DMakeScale(-1, 1, 1) : CATransform3DIdentity;
+    l.hidden = NO;
 }
 
 - (void)setAnim:(PetAnimState)a {
