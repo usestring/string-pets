@@ -185,7 +185,7 @@ def compile_fx(name, palette_map, frames, width, height, at):
     `at` = one (column, row) per copy worn (1..2), the wearer's sprite pixel that copy's top row's center
     column sits on."""
     if not 1 <= len(at) <= 2:
-        raise ValueError(f"{name}: must have 1..2 anchors")
+        raise ValueError(f"{name}: must have 1..2 anchors (PET_FX_MAX_ANCHORS in pet_types.h)")
     char_to_idx = {".": 0}
     palette_rgba = [(0, 0, 0, 0)]
     for ch, color in palette_map.items():

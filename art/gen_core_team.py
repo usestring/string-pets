@@ -751,12 +751,11 @@ def cat_drag(kick):
     return finish(cv, [])
 
 
-# ---- flying the shop jetpack (front view, centered on column 13 like the sit). It hangs upright from the
-# pack: paws thrown up over its ears, forearms rising from behind its head, hind legs dangling apart. The
-# pack is two tanks on its back, one showing either side of the torso with its inner edge shaded where it
-# turns behind; the nozzles sit beside the hips, wide of the legs, and a g_jet_flame burns under each.
-# Blue straps and an amber buckle cross the chest. The tail stays behind the pack: drawn beside the raised
-# paws it read as a third arm. Every colour is already in CAT_PAL, which is full.
+# ---- flying the shop jetpack (front view, centered on column 13 like the sit): paws up over the ears from
+# behind the head, hind legs dangling. Two tanks on its back show either side of the torso, inner edge shaded
+# where they turn behind; the nozzles sit wide of the legs so each g_jet_flame clears them. The tail stays
+# hidden: beside the raised paws it read as a third arm. CAT_PAL is full, so the straps (B), buckle (e) and
+# tanks reuse its colours.
 JET_TANK = [".ss..", "swssm", "swssm", "BBBBm", "ssssm", "ssssm", ".fff."]  # the left one; the right mirrors it
 JET_BODY = [
     "..fffff..",
