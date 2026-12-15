@@ -8,7 +8,7 @@ Fills are placed by hand-authored masks; a 1px #141824 outline is traced around 
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sprite_common import compile_pet, compile_yarn, emit_c_module, render_contact_sheet
+from sprite_common import compile_fx, compile_pet, compile_yarn, emit_c_module, render_contact_sheet
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = "#141824"
@@ -550,10 +550,10 @@ person("jonathan", ("#1E1A1C", "#100D0F", "#3E3538"), SKIN_BROWN, ("#E2725B", "#
 
 # ----------------------------------------------------------------------------- string cat
 # Chibi blue-black kitty: obsidian-navy base (f), slate-blue sheen (m), cobalt tabby marks (c),
-# pink inner ears (p) & nose (n), big amber eyes (e/g) with crisp white catchlights (w).
+# pink inner ears (p) & nose (n), big amber eyes (e/g) with crisp white catchlights (w), silver jetpack (s).
 CAT_PAL = {"k": "#141824", "f": "#1A2138", "m": "#2A3B63", "c": "#1D4ED8", "B": "#2E97FA", "l": "#6EC1FF",
            "w": "#F4F7FC", "n": "#F09AB4", "p": "#F4A6C1", "e": "#FFD166", "g": "#F2A93B",
-           "z": "#141824", "Z": "#141824", "*": "#6EC1FF"}
+           "z": "#141824", "Z": "#141824", "*": "#6EC1FF", "s": "#C9D2E0"}
 
 # 13x10 round chibi head (ears rows 0-2). Eyes 2x3 at cols 2-3 / 9-10, rows 4-6.
 CAT_HEAD = [
@@ -751,6 +751,43 @@ def cat_drag(kick):
     return finish(cv, [])
 
 
+# ---- hovering on the shop jetpack (side view, faces right; the engine mirrors it). The body sits two
+# columns back and two rows up from the trot so the tank clears the rump and its flame clears the hind
+# legs; the tail tucks up behind the tank with only its white tip showing. The flame is g_jet_flame below.
+JETPACK = [".sss.", "swsss", "swsss", "BBBBB", "sssss", "sssss", ".fff."]
+JET_NOZZLE = (3, 10)  # center column and the row under the nozzle, where the flame's top row goes
+JET_TAIL = [(7, 10), (6, 9), (5, 8), (5, 7), (5, 6), (5, 5), (5, 4), (5, 3), (4, 2), (4, 1)]
+
+
+def cat_hover():
+    cv = Canvas(28, 24)
+    cat_tail(cv, JET_TAIL)
+    cv.mask(1, 3, JETPACK)
+    cv.mask(6, 10, SIDE_BODY)
+    for i, (x, b) in enumerate([(8, 21), (10, 22), (15, 21), (17, 22)]):  # legs hang loose
+        col = "m" if i % 2 else "f"
+        for yy in range(17, b):
+            cv.put(x, yy, col); cv.put(x + 1, yy, col)
+        cv.put(x, b, "w"); cv.put(x + 1, b, "w")
+    cat_head(cv, 14, 1)
+    return finish(cv, [])
+
+
+# The jetpack's flame: white-hot at the nozzle, then pale yellow, yellow, orange, red edges and dark-red
+# tips. Ordered short to long, which the engine relies on: hovering picks among the first three, the
+# powered descent the middle three, braking after a toss the last three, in random order.
+FLAME_PAL = {"W": "#FFFBE8", "Y": "#FFE98A", "y": "#FFC93C", "o": "#FF8C1A", "r": "#E8431E", "d": "#9E1D12"}
+FLAMES = [
+    [".WWW.", ".YWY.", ".yYy.", ".oyo.", "..r..", "..d.."],
+    [".WWW.", ".YWYy", ".oYyo", "..yo.", "..or.", "...d."],
+    [".WWW.", "yYWYy", "oyYyo", ".oyr.", ".r.o.", ".d.r.", "...d."],
+    [".WWW.", "yYWYy", "oyWyo", "oyYyo", ".oyo.", ".ryr.", "..o..", "..r..", "..d.."],
+    [".WWW.", "yYWYy", "oyWyo", "oyYyo", "royo.", ".ryo.", ".or..", ".r.o.", ".d.r.", "...d."],
+    [".WWW.", "YWWWY", "yYWYy", "oyWyo", "oyYyo", "royor", ".oyo.", ".ryr.", ".ror.", "..o..", "..r..", ".d.r.",
+     "...d."],
+]
+
+
 Z_SMALL = [(23, 8, "z"), (24, 8, "z"), (24, 9, "z"), (23, 10, "z"), (24, 10, "z")]
 Z_BIG = [(24, 3, "Z"), (25, 3, "Z"), (26, 3, "Z"), (25, 4, "Z"), (24, 5, "Z"), (25, 5, "Z"), (26, 5, "Z")]
 
@@ -768,6 +805,7 @@ cat_anims = {
                 cat_walk(0, TAIL_UP, eyes="wide", crouch=2, bat=True),
                 cat_walk(5, TAIL_CURL, eyes="happy", gdy=-2, mouth=True),
                 cat_walk(0, TAIL_UP, eyes="happy", mouth=True, fx=sparkle_fx(26, 10))],
+    "hover": [cat_hover()],
 }
 
 YARN_PAL = {"k": "#0F172A", "y": "#0647D4", "B": "#2E97FA", "Y": "#8CC8FF"}
@@ -792,10 +830,11 @@ def main():
     for P in PEOPLE:
         pets.append(compile_pet(P["id"], 24, 28, P["pal"], human_anims(P)))
     yarn = compile_yarn(YARN_PAL, YARN)
+    flame = compile_fx("jet_flame", FLAME_PAL, FLAMES, 5, 13, JET_NOZZLE)
     emit_c_module(os.path.join(ROOT, "src/sprites_core_team.h"), os.path.join(ROOT, "src/sprites_core_team.c"),
-                  "STRING_PETS_SPRITES_CORE_TEAM_H", pets, yarn)
+                  "STRING_PETS_SPRITES_CORE_TEAM_H", pets, yarn, [flame])
     render_contact_sheet(os.path.join(ROOT, "art/preview_core_team.png"), pets, yarn, scale=4)
-    print(f"ok: {len(pets)} pets + yarn")
+    print(f"ok: {len(pets)} pets + yarn + jetpack flame")
 
 
 if __name__ == "__main__":
