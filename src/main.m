@@ -3,6 +3,7 @@
 #import "menu_bar.h"
 #import "resource_monitor.h"
 #import "window_perch.h"
+#import "dock_bin.h"
 
 /* A 72 x 96 pet on a window whose frame changes. Screen 1 is 1440 x 900 with an 80-point Dock and a 25-point menu bar;
  * screen 2 (some cases only) is 1920 x 1080, to its right. */
@@ -39,6 +40,7 @@ static int selftest(void) {
     static const char *ids[PET_TOTAL_COUNT] = { "string-cat", "rohit", "logan", "bruce", "robert", "tufayl", "dias", "sergiy", "ashbin",
                                                 "jonathan", "brian", "arya", "josh", "yash", "laika", "ashish", "brenna", "mark" };
     int fails = ride_selftest();
+    fails += db_selftest();
     if (g_all_pets_count != PET_TOTAL_COUNT) { printf("FAIL count %zu\n", g_all_pets_count); fails++; }
     for (int i = 0; i < PET_TOTAL_COUNT; i++) {
         const PetDefinition *d = pet_find_by_id(ids[i]);
