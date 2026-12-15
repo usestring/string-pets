@@ -49,6 +49,7 @@ string-pets uninstall           # remove app, CLI, and local clone
 - **Click** a pet to cheer + get a line of encouragement (or cat noises from String Cat).
 - **Double-click** for its special move (String Cat bats the yarn ball).
 - **Drag & toss** a pet onto the Dock floor or onto the top edge of any window.
+- A pet sitting on a window **rides along** when you drag or move that window.
 - **Right-click** a pet for quick actions (Encourage, Nap/Wake, Toss Yarn, Switch Pet, Dismiss).
 
 ## Develop

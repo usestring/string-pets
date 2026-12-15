@@ -35,6 +35,8 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     BOOL _suspended, _displayAsleep, _sessionInactive, _screenLocked, _yarnMoving, _lowPower;
     NSProcessInfoThermalState _thermal;
     double _lastScreenRefresh;
+    id _rideMonitor;
+    double _rideUntil, _rideFastUntil, _rideCheckAt; /* DBL_MAX while the button is down in another app */
     double _interval, _lastTick, _nextAutoQuote, _socialCooldown;
     NSRect _scrFrame[8], _scrVis[8];
     int _nScreens;
@@ -212,6 +214,7 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     pw_tx_flush();
     double fps = 0;
     BOOL dragging = NO;
+    BOOL perched = ![self hidden] && [self anyPerched];
     if (![self hidden] && _pets.count > 0) {
         fps = 1.0;
         if (_yarnMoving) fps = MAX(fps, (_yarn && [_yarn airborne]) ? 24 : 12);
@@ -224,7 +227,14 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
                 case PB_SLEEP: break;
             }
         }
+        double now = CACurrentMediaTime();
+        if (perched && now < _rideUntil) {
+            BOOL fast = now < _rideFastUntil;
+            fps = MAX(fps, fast ? PE_RIDE_FPS : PE_TICK_POLL_FPS);
+            if (fast) dragging = YES; /* user-driven like a drag: Low Power and heat keep the rate */
+        }
     }
+    [self watchWindowDrags:perched];
     fps = pe_power_fps(fps, dragging, _lowPower, _thermal);
     _currentFPS = fps;
     if (fps == 0) {
@@ -236,7 +246,7 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     double interval = 1.0 / fps;
     if (interval != _interval) {
         _interval = interval;
-        double leeway = fps >= 24 ? 0.008 : fps >= 12 ? 0.015 : fps >= 8 ? 0.025 : fps >= 3 ? 0.075 : 0.200;
+        double leeway = fps >= 48 ? 0.002 : fps >= 24 ? 0.008 : fps >= 12 ? 0.015 : fps >= 8 ? 0.025 : fps >= 3 ? 0.075 : 0.200;
         dispatch_source_set_timer(_timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(interval * NSEC_PER_SEC)),
                                   (uint64_t)(interval * NSEC_PER_SEC), (uint64_t)(leeway * NSEC_PER_SEC));
     }
@@ -352,12 +362,12 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
         }
         default: break;
     }
-    /* grounded: keep feet on current ground, validate window perches lazily */
+    /* grounded: keep feet on current ground; ridePerches moves window perches, this checks what covers them */
     if (p->perched) {
         p->perchCheck -= dt;
         if (p->perchCheck <= 0) {
             p->perchCheck = 10;
-            if (!_perching || !wp_surface_valid(p->perchTop, p->x + sz.width / 2)) { [self dropPet:p]; return; }
+            if (!_perching || wp_spot_covered(p->perchWin, p->x + sz.width / 2, p->perchTop)) { [self dropPet:p]; return; }
         }
         minX = MAX(minX, p->perchMinX - sz.width / 2);
         maxX = MIN(maxX, p->perchMaxX - sz.width / 2);
@@ -429,6 +439,92 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     }
 }
 
+#pragma mark - Window rides
+
+/* How long a press or a window move keeps PE_RIDE_FPS, how long the engine keeps reading perch windows after the
+ * button comes up or a window stops, and how often it reads them otherwise, inside ticks that run anyway. */
+#define PE_RIDE_HOLD_SEC 0.25
+#define PE_RIDE_TAIL_SEC 0.5
+#define PE_RIDE_CHECK_SEC 1.0
+
+- (BOOL)anyPerched {
+    for (Pet *p in _pets) if (p->perched) return YES;
+    return NO;
+}
+
+/* Left button down and up in other apps while a pet sits on a window, since a press may start a window drag. Mouse
+ * monitors need no permission (only key monitors need Accessibility); the handler only stamps times. */
+- (void)watchWindowDrags:(BOOL)on {
+    if (on == (_rideMonitor != nil)) return;
+    if (!on) {
+        [NSEvent removeMonitor:_rideMonitor];
+        _rideMonitor = nil;
+        if (_rideUntil == DBL_MAX) _rideUntil = 0;
+        return;
+    }
+    __weak PetEngine *ws = self;
+    _rideMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp
+                                                          handler:^(NSEvent *e) { [ws otherAppButton:e.type == NSEventTypeLeftMouseDown]; }];
+}
+
+- (void)otherAppButton:(BOOL)down {
+    double now = CACurrentMediaTime();
+    if (down) { _rideUntil = DBL_MAX; _rideFastUntil = now + PE_RIDE_HOLD_SEC; }
+    else _rideUntil = now + PE_RIDE_TAIL_SEC;
+    [self updateCadence];
+}
+
+/* Perched pets ride the windows under them. One window-server call reads every perch window by number: each tick
+ * while following (the button is down in another app, or a perch window has just moved), else every
+ * PE_RIDE_CHECK_SEC. */
+- (void)ridePerches:(double)now {
+    if (_rideUntil == DBL_MAX && !(NSEvent.pressedMouseButtons & 1)) _rideUntil = now + PE_RIDE_TAIL_SEC; /* missed mouse up */
+    BOOL following = now < _rideUntil;
+    if (_rideUntil > 0 && !following) {
+        /* following ended: a click may have raised another window over a perch, so check covers on a fresh list */
+        _rideUntil = 0;
+        wp_invalidate();
+        for (Pet *p in _pets) if (p->perched) p->perchCheck = 0;
+    }
+    enum { MAX_RIDERS = 32 };
+    Pet *riders[MAX_RIDERS];
+    CGWindowID ids[MAX_RIDERS];
+    int n = 0;
+    for (Pet *p in _pets) {
+        if (!p->perched || n == MAX_RIDERS) continue;
+        CGRect f = p->perchWinFrame;
+        if (!p->perchWin || p->perchTop != CGRectGetMaxY(f) || p->perchMinX != CGRectGetMinX(f) || p->perchMaxX != CGRectGetMaxX(f)) {
+            /* a new landing: find its window in the list the landing used */
+            p->perchWin = wp_window_at(p->perchTop, p->x + [p size].width / 2, &p->perchWinFrame);
+            if (!p->perchWin) { [self dropPet:p]; continue; }
+            f = p->perchWinFrame;
+            p->perchTop = CGRectGetMaxY(f); p->perchMinX = CGRectGetMinX(f); p->perchMaxX = CGRectGetMaxX(f);
+        }
+        riders[n] = p;
+        ids[n++] = p->perchWin;
+    }
+    if (n == 0 || (!following && now < _rideCheckAt)) return;
+    _rideCheckAt = now + PE_RIDE_CHECK_SEC - _interval / 2; /* half a tick early, or timer leeway at 1 FPS skips checks */
+    CGRect frames[MAX_RIDERS];
+    if (!wp_track(ids, n, frames)) return; /* no answer is not a closed window: try again next check */
+    if (_nScreens == 0) [self refreshScreens];
+    for (int i = 0; i < n; i++) {
+        Pet *p = riders[i];
+        if (CGRectEqualToRect(frames[i], p->perchWinFrame)) continue;
+        CGSize sz = [p size];
+        WPRide r;
+        /* closed, minimized, hidden, on another Space, or moved where the pet cannot sit: it falls, as before */
+        if (CGRectIsNull(frames[i]) || !wp_ride(p->perchWinFrame, frames[i], p->x, sz.width, sz.height, _scrFrame, _scrVis, _nScreens, &r)) {
+            [self dropPet:p];
+            continue;
+        }
+        p->x = r.x; p->y = r.top;
+        p->perchTop = r.top; p->perchMinX = r.minX; p->perchMaxX = r.maxX; p->perchWinFrame = frames[i];
+        _rideFastUntil = now + PE_RIDE_HOLD_SEC;
+        _rideUntil = MAX(_rideUntil, now + PE_RIDE_TAIL_SEC);
+    }
+}
+
 #pragma mark - Encouragement
 
 - (void)scheduleAutoQuote {
@@ -467,6 +563,7 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     _lastTick = now;
     _tickCount++;
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    [self ridePerches:now];
     for (NSUInteger i = 0; i < _pets.count; i++) [self stepPet:_pets[i] dt:dt];
     if (_yarn && _yarnMoving) { _yarnMoving = [_yarn step:dt]; [_yarn render]; }
     [self socialStep:dt];
