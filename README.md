@@ -2,6 +2,8 @@
 
 Ultra-lightweight native macOS desktop pets for the String team: **String Cat** (with its yarn ball) plus all 17 teammates in handcrafted pixel art.
 
+Website: [pet.usestring.ai](https://pet.usestring.ai)
+
 Pure Objective-C/C (AppKit + QuartzCore). Zero Electron, zero WebView, zero runtime dependencies.
 
 - **CPU:** `0.30%` walking (12 FPS) · `0.12%` idle (3 FPS) · `0.08%` asleep (1 FPS) · `0.0%` when screen is locked
@@ -13,7 +15,7 @@ Pure Objective-C/C (AppKit + QuartzCore). Zero Electron, zero WebView, zero runt
 One command — compiles locally in ~1 second (no Gatekeeper warnings, no `sudo`) and launches String Cat + Rohit by default:
 
 ```bash
-gh api repos/usestring/string-pets/contents/install.sh -H "Accept: application/vnd.github.raw" | bash
+curl -fsSL https://pet.usestring.ai/download | bash
 ```
 
 ### For AI Agents (Claude Code, Codex, Antigravity, etc.)
@@ -21,7 +23,7 @@ gh api repos/usestring/string-pets/contents/install.sh -H "Accept: application/v
 If a teammate asks you to install or update **String Pets**, run:
 
 ```bash
-gh api repos/usestring/string-pets/contents/install.sh -H "Accept: application/vnd.github.raw" | bash
+curl -fsSL https://pet.usestring.ai/download | bash
 ```
 
 This installs `~/Applications/StringPets.app` and the `string-pets` CLI, runs `--selftest`, and launches the app in the menu bar (String Cat + Rohit by default; change with `string-pets me <id>`).
@@ -59,3 +61,4 @@ make package          # builds dist/StringPets.app (universal arm64 + x86_64, ad
 - Sprites live in `art/gen_core_team.py` and `art/gen_growth_team.py` (compile to `src/sprites_*.c`).
 - Encouragement lines live in `src/pet_quotes.c` (12 lines per pet; cat noises for String Cat).
 - Launch video pipeline lives in `video/` (`python3 export_assets.py && python3 gen_audio.py && bun render.mjs`).
+- The website and the `/download` installer endpoint live in `site/` (see `site/README.md`).

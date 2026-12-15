@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>String Pets</title>
+<meta name="description" content="Pixel-art desktop pets for macOS: String Cat, its yarn ball and the String team. Install with one command.">
+<link rel="canonical" href="https://pet.usestring.ai/">
+<meta name="theme-color" content="#F7F7F5">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="String Pets">
+<meta property="og:url" content="https://pet.usestring.ai/">
+<meta property="og:title" content="String Pets">
+<meta property="og:description" content="Pixel-art desktop pets for macOS: String Cat, its yarn ball and the String team. Install with one command.">
+<meta property="og:image" content="https://pet.usestring.ai/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Introducing String Pets: a row of pixel-art pets above String Cat and its yarn ball">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="String Pets">
+<meta name="twitter:description" content="Pixel-art desktop pets for macOS: String Cat, its yarn ball and the String team. Install with one command.">
+<meta name="twitter:image" content="https://pet.usestring.ai/og.png">
+<meta name="twitter:image:alt" content="Introducing String Pets: a row of pixel-art pets above String Cat and its yarn ball">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+<script src="sprites.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-copy">
+    <h1>Introducing <span class="accent">String&nbsp;Pets</span></h1>
+    <p class="lede">Pixel-art desktop pets for macOS.</p>
+  </div>
+  <canvas class="hero-art" data-scene="hero" role="img" aria-label="A row of 17 pixel-art pets standing on a line, with String Cat sitting beside its yarn ball below them"></canvas>
+</header>
+
+<main>
+  <section id="install" class="install" aria-labelledby="install-title">
+    <h2 id="install-title" class="visually-hidden">Install</h2>
+    <div class="command">
+      <code>curl -fsSL https://pet.usestring.ai/download | bash</code>
+      <button type="button" class="copy" data-copy="curl -fsSL https://pet.usestring.ai/download | bash">Copy</button>
+    </div>
+    <p class="note">Requires macOS 11+ and Xcode Command Line Tools. <a href="https://github.com/usestring/string-pets/blob/main/install.sh">Read install.sh</a></p>
+  </section>
+
+  <section class="features" aria-labelledby="features-title">
+    <h2 id="features-title" class="visually-hidden">What they do</h2>
+    <ul class="cards">
+      <li class="card">
+        <canvas class="stage" data-scene="toss" role="img" aria-label="A cursor picks up a pet and tosses it onto the top edge of a window, where it sits"></canvas>
+        <h3>Toss &amp; perch</h3>
+      </li>
+      <li class="card">
+        <canvas class="stage" data-scene="talk" role="img" aria-label="A cursor clicks a pet, which says: Did you really need Opus for that? String Cat answers: meow."></canvas>
+        <h3>Click to talk</h3>
+      </li>
+      <li class="card">
+        <canvas class="stage" data-scene="yarn" role="img" aria-label="String Cat bats its yarn ball across the floor and hops"></canvas>
+        <h3>Play with yarn</h3>
+      </li>
+    </ul>
+  </section>
+
+  <section class="stats" aria-labelledby="stats-title">
+    <div class="stats-inner">
+      <h2 id="stats-title">Resource optimized.</h2>
+      <dl class="metrics">
+        <div><dt>CPU</dt><dd>0.3%</dd></div>
+        <div><dt>RAM</dt><dd>10&nbsp;MB</dd></div>
+        <div><dt>App</dt><dd>140&nbsp;KB</dd></div>
+      </dl>
+      <div class="baseline">
+        <canvas class="ghost" data-scene="ghost" role="img" aria-label="A ghost pet asleep"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing" aria-labelledby="closing-title">
+    <canvas class="closing-art" data-scene="closing" role="img" aria-label="String Cat sitting beside its yarn ball"></canvas>
+    <h2 id="closing-title">Download today</h2>
+    <div class="command">
+      <code>curl -fsSL https://pet.usestring.ai/download | bash</code>
+      <button type="button" class="copy" data-copy="curl -fsSL https://pet.usestring.ai/download | bash">Copy</button>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>String Pets</span>
+  <a href="https://github.com/usestring/string-pets">GitHub</a>
+</footer>
+<p class="visually-hidden" aria-live="polite" data-copy-status></p>
+</body>
+</html>

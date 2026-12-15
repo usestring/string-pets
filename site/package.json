@@ -1,0 +1,10 @@
+{
+  "name": "string-pets-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bunx wrangler@4.169.1 dev",
+    "deploy": "bunx wrangler@4.169.1 deploy",
+    "test": "bun test"
+  }
+}
