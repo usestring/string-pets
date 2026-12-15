@@ -4,7 +4,7 @@
 #import <QuartzCore/QuartzCore.h>
 #include "pet_types.h"
 
-typedef enum { PB_FALL, PB_IDLE, PB_LOOK, PB_WALK, PB_SIT, PB_CHEER, PB_SLEEP, PB_DRAG, PB_SPECIAL } PetBehavior;
+typedef enum { PB_FALL, PB_IDLE, PB_LOOK, PB_WALK, PB_SIT, PB_CHEER, PB_SLEEP, PB_DRAG, PB_SPECIAL, PB_HOVER } PetBehavior;
 
 @class Pet, SpeechBubble;
 
@@ -50,6 +50,7 @@ void pw_overlay_monitor_stop(void);
     double perchTop, perchMinX, perchMaxX;
     CGWindowID perchWin;            /* the window under a perched pet, and its frame when last read */
     CGRect perchWinFrame;
+    double lift;                    /* drawn this far above y (pts): the jetpack's bob, not simulated */
     BOOL facingLeft, perched, chasing;
     int frame, scale, quoteLast;
 }
@@ -61,6 +62,7 @@ void pw_overlay_monitor_stop(void);
 - (CGSize)size;
 - (NSRect)frameRect;
 - (BOOL)hitAt:(NSPoint)globalPoint; /* pixel-accurate */
+- (void)showFlame:(int)frame flipped:(BOOL)flipped; /* a frame of g_jet_flame under the nozzle; -1 hides it */
 - (void)render;
 - (void)dismiss;
 @end

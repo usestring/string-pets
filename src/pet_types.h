@@ -29,7 +29,8 @@ typedef enum {
     PET_ANIM_SLEEP = 4,   /* 2 frames: curled / dozing with pixel Zzz */
     PET_ANIM_DRAG = 5,    /* 2 frames: dangling / kicking while picked up */
     PET_ANIM_SPECIAL = 6, /* 4 frames: cat bats/pounces yarn; humans signature emote */
-    PET_ANIM_COUNT = 7
+    PET_ANIM_HOVER = 7,   /* 0 frames for most pets; String Cat flying its shop jetpack (g_jet_flame under it) */
+    PET_ANIM_COUNT = 8
 } PetAnimState;
 
 typedef struct {
@@ -47,6 +48,20 @@ typedef struct {
     uint8_t frame_count; /* 4 rolling frames */
     const uint8_t *frames[4];
 } YarnSpriteData;
+
+#define PET_FX_MAX_FRAMES 8
+
+/* An effect a pet wears, with its own palette: the jetpack's flame, frames ordered short to long. Its top
+ * row's center column sits on the wearer's sprite pixel (at_x, at_y), counted from the left and the top. */
+typedef struct {
+    uint8_t width;
+    uint8_t height;
+    uint8_t at_x;
+    uint8_t at_y;
+    PetRGBA palette[PET_MAX_PALETTE];
+    uint8_t frame_count;
+    const uint8_t *frames[PET_FX_MAX_FRAMES];
+} PetFxSprite;
 
 typedef struct {
     const char *id;
@@ -68,6 +83,7 @@ typedef struct {
 extern const PetDefinition g_all_pets[];
 extern const size_t g_all_pets_count;
 extern const YarnSpriteData g_yarn_sprite;
+extern const PetFxSprite g_jet_flame;
 
 const PetDefinition *pet_find_by_id(const char *id);
 

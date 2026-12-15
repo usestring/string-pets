@@ -7,7 +7,7 @@ CFLAGS   := $(BASE)
 LDFLAGS  := $(ARCHS) -mmacosx-version-min=11.0 -framework Cocoa -framework QuartzCore -dead_strip
 
 ENGINE_M := src/main.m src/pet_engine.m src/pet_window.m src/yarn_ball.m src/window_perch.m \
-            src/speech_bubble.m src/resource_monitor.m src/menu_bar.m
+            src/speech_bubble.m src/resource_monitor.m src/menu_bar.m src/exhaust.m
 APP_C    := src/sprites_core_team.c src/sprites_growth_team.c src/pet_quotes.c src/pet_registry.c
 STUB_C   := src/test_stub_registry.c
 HEADERS  := $(wildcard src/*.h)

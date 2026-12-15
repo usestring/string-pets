@@ -14,5 +14,6 @@ extern const PetSpriteData g_sprite_sergiy;
 extern const PetSpriteData g_sprite_ashbin;
 extern const PetSpriteData g_sprite_jonathan;
 extern const YarnSpriteData g_yarn_sprite;
+extern const PetFxSprite g_jet_flame;
 
 #endif /* STRING_PETS_SPRITES_CORE_TEAM_H */

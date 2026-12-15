@@ -469,6 +469,32 @@ static const uint8_t s_string_cat_special_3[672] = {
     0,0,0,0,0,0,1,7,7,7,7,1,1,7,7,7,7,1,0,0,0,0,0,0,0,0,0,0,
     0,0,0,0,0,0,0,1,1,1,1,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,
 };
+static const uint8_t s_string_cat_hover_0[672] = {
+    0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0,
+    0,0,0,1,7,1,0,0,0,0,0,0,0,0,0,1,4,1,0,0,0,0,0,1,4,1,0,0,
+    0,0,1,1,7,1,0,0,0,0,0,0,0,0,1,4,9,3,1,1,1,1,1,3,9,4,1,0,
+    0,1,15,15,15,3,1,0,0,0,0,0,0,0,1,3,9,9,3,3,4,3,3,9,9,3,1,0,
+    1,15,7,15,15,15,1,0,0,0,0,0,0,1,2,3,3,3,3,3,4,3,3,3,3,3,2,1,
+    1,15,7,15,15,15,1,0,0,0,0,0,0,1,2,2,2,7,10,3,3,3,7,10,2,2,2,1,
+    1,5,5,5,5,5,1,0,0,0,0,0,0,1,2,2,2,10,10,2,2,2,10,10,2,2,2,1,
+    1,15,15,15,15,15,1,0,0,0,0,0,0,1,2,2,2,11,11,2,2,2,11,11,2,2,2,1,
+    1,15,15,15,15,15,1,0,0,0,0,0,0,1,2,9,2,2,2,7,8,7,2,2,2,9,2,1,
+    0,1,2,2,2,1,3,1,0,1,1,1,1,1,1,2,2,2,2,7,7,7,2,2,2,2,1,0,
+    0,0,1,1,1,0,1,2,1,3,3,3,3,3,3,3,3,2,2,2,2,2,2,2,2,1,0,0,
+    0,0,0,0,0,0,1,3,3,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,0,0,0,
+    0,0,0,0,0,1,3,3,3,3,3,3,3,3,3,3,3,3,3,2,1,0,0,0,0,0,0,0,
+    0,0,0,0,0,1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1,0,0,0,0,0,0,0,
+    0,0,0,0,0,1,2,2,2,2,2,2,2,2,2,2,2,2,7,2,1,0,0,0,0,0,0,0,
+    0,0,0,0,0,1,2,2,2,2,2,2,2,2,2,2,2,7,7,2,1,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,1,2,2,2,2,2,2,2,2,2,2,7,2,1,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,1,2,2,3,3,2,2,2,2,2,3,3,1,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,1,2,2,3,3,1,1,1,2,2,3,3,1,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,1,2,2,3,3,1,0,1,2,2,3,3,1,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,1,2,2,3,3,1,0,1,2,2,3,3,1,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,1,7,7,3,3,1,0,1,7,7,3,3,1,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,1,1,7,7,1,0,0,1,1,7,7,1,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,
+};
 const PetSpriteData g_sprite_string_cat = {
     .id = "string-cat",
     .width = 28,
@@ -489,9 +515,9 @@ const PetSpriteData g_sprite_string_cat = {
         {20, 24, 36, 255},
         {20, 24, 36, 255},
         {110, 193, 255, 255},
-        {0, 0, 0, 0},
+        {201, 210, 224, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 1},
     .frames = {
         {s_string_cat_idle_0, s_string_cat_idle_1, NULL, NULL},
         {s_string_cat_walk_0, s_string_cat_walk_1, s_string_cat_walk_2, s_string_cat_walk_3},
@@ -500,6 +526,7 @@ const PetSpriteData g_sprite_string_cat = {
         {s_string_cat_sleep_0, s_string_cat_sleep_1, NULL, NULL},
         {s_string_cat_drag_0, s_string_cat_drag_1, NULL, NULL},
         {s_string_cat_special_0, s_string_cat_special_1, s_string_cat_special_2, s_string_cat_special_3},
+        {s_string_cat_hover_0, NULL, NULL, NULL},
     },
 };
 
@@ -1065,7 +1092,7 @@ const PetSpriteData g_sprite_rohit = {
         {46, 151, 250, 255},
         {217, 222, 232, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_rohit_idle_0, s_rohit_idle_1, NULL, NULL},
         {s_rohit_walk_0, s_rohit_walk_1, s_rohit_walk_2, s_rohit_walk_3},
@@ -1074,6 +1101,7 @@ const PetSpriteData g_sprite_rohit = {
         {s_rohit_sleep_0, s_rohit_sleep_1, NULL, NULL},
         {s_rohit_drag_0, s_rohit_drag_1, NULL, NULL},
         {s_rohit_special_0, s_rohit_special_1, s_rohit_special_2, s_rohit_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -1639,7 +1667,7 @@ const PetSpriteData g_sprite_logan = {
         {255, 201, 60, 255},
         {201, 210, 224, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_logan_idle_0, s_logan_idle_1, NULL, NULL},
         {s_logan_walk_0, s_logan_walk_1, s_logan_walk_2, s_logan_walk_3},
@@ -1648,6 +1676,7 @@ const PetSpriteData g_sprite_logan = {
         {s_logan_sleep_0, s_logan_sleep_1, NULL, NULL},
         {s_logan_drag_0, s_logan_drag_1, NULL, NULL},
         {s_logan_special_0, s_logan_special_1, s_logan_special_2, s_logan_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -2213,7 +2242,7 @@ const PetSpriteData g_sprite_bruce = {
         {217, 54, 62, 255},
         {244, 247, 252, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_bruce_idle_0, s_bruce_idle_1, NULL, NULL},
         {s_bruce_walk_0, s_bruce_walk_1, s_bruce_walk_2, s_bruce_walk_3},
@@ -2222,6 +2251,7 @@ const PetSpriteData g_sprite_bruce = {
         {s_bruce_sleep_0, s_bruce_sleep_1, NULL, NULL},
         {s_bruce_drag_0, s_bruce_drag_1, NULL, NULL},
         {s_bruce_special_0, s_bruce_special_1, s_bruce_special_2, s_bruce_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -2787,7 +2817,7 @@ const PetSpriteData g_sprite_robert = {
         {46, 151, 250, 255},
         {138, 92, 56, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_robert_idle_0, s_robert_idle_1, NULL, NULL},
         {s_robert_walk_0, s_robert_walk_1, s_robert_walk_2, s_robert_walk_3},
@@ -2796,6 +2826,7 @@ const PetSpriteData g_sprite_robert = {
         {s_robert_sleep_0, s_robert_sleep_1, NULL, NULL},
         {s_robert_drag_0, s_robert_drag_1, NULL, NULL},
         {s_robert_special_0, s_robert_special_1, s_robert_special_2, s_robert_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -3361,7 +3392,7 @@ const PetSpriteData g_sprite_tufayl = {
         {138, 90, 60, 255},
         {244, 247, 252, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_tufayl_idle_0, s_tufayl_idle_1, NULL, NULL},
         {s_tufayl_walk_0, s_tufayl_walk_1, s_tufayl_walk_2, s_tufayl_walk_3},
@@ -3370,6 +3401,7 @@ const PetSpriteData g_sprite_tufayl = {
         {s_tufayl_sleep_0, s_tufayl_sleep_1, NULL, NULL},
         {s_tufayl_drag_0, s_tufayl_drag_1, NULL, NULL},
         {s_tufayl_special_0, s_tufayl_special_1, s_tufayl_special_2, s_tufayl_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -3935,7 +3967,7 @@ const PetSpriteData g_sprite_dias = {
         {102, 227, 255, 255},
         {201, 210, 224, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_dias_idle_0, s_dias_idle_1, NULL, NULL},
         {s_dias_walk_0, s_dias_walk_1, s_dias_walk_2, s_dias_walk_3},
@@ -3944,6 +3976,7 @@ const PetSpriteData g_sprite_dias = {
         {s_dias_sleep_0, s_dias_sleep_1, NULL, NULL},
         {s_dias_drag_0, s_dias_drag_1, NULL, NULL},
         {s_dias_special_0, s_dias_special_1, s_dias_special_2, s_dias_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -4509,7 +4542,7 @@ const PetSpriteData g_sprite_sergiy = {
         {46, 151, 250, 255},
         {111, 100, 106, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_sergiy_idle_0, s_sergiy_idle_1, NULL, NULL},
         {s_sergiy_walk_0, s_sergiy_walk_1, s_sergiy_walk_2, s_sergiy_walk_3},
@@ -4518,6 +4551,7 @@ const PetSpriteData g_sprite_sergiy = {
         {s_sergiy_sleep_0, s_sergiy_sleep_1, NULL, NULL},
         {s_sergiy_drag_0, s_sergiy_drag_1, NULL, NULL},
         {s_sergiy_special_0, s_sergiy_special_1, s_sergiy_special_2, s_sergiy_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -5083,7 +5117,7 @@ const PetSpriteData g_sprite_ashbin = {
         {46, 151, 250, 255},
         {244, 247, 252, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_ashbin_idle_0, s_ashbin_idle_1, NULL, NULL},
         {s_ashbin_walk_0, s_ashbin_walk_1, s_ashbin_walk_2, s_ashbin_walk_3},
@@ -5092,6 +5126,7 @@ const PetSpriteData g_sprite_ashbin = {
         {s_ashbin_sleep_0, s_ashbin_sleep_1, NULL, NULL},
         {s_ashbin_drag_0, s_ashbin_drag_1, NULL, NULL},
         {s_ashbin_special_0, s_ashbin_special_1, s_ashbin_special_2, s_ashbin_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -5657,7 +5692,7 @@ const PetSpriteData g_sprite_jonathan = {
         {61, 220, 132, 255},
         {244, 247, 252, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_jonathan_idle_0, s_jonathan_idle_1, NULL, NULL},
         {s_jonathan_walk_0, s_jonathan_walk_1, s_jonathan_walk_2, s_jonathan_walk_3},
@@ -5666,6 +5701,7 @@ const PetSpriteData g_sprite_jonathan = {
         {s_jonathan_sleep_0, s_jonathan_sleep_1, NULL, NULL},
         {s_jonathan_drag_0, s_jonathan_drag_1, NULL, NULL},
         {s_jonathan_special_0, s_jonathan_special_1, s_jonathan_special_2, s_jonathan_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -5731,4 +5767,121 @@ const YarnSpriteData g_yarn_sprite = {
     },
     .frame_count = 4,
     .frames = {s_yarn_frame_0, s_yarn_frame_1, s_yarn_frame_2, s_yarn_frame_3},
+};
+
+static const uint8_t s_jet_flame_0[65] = {
+    0,1,1,1,0,
+    0,2,1,2,0,
+    0,3,2,3,0,
+    0,4,3,4,0,
+    0,0,5,0,0,
+    0,0,6,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+};
+static const uint8_t s_jet_flame_1[65] = {
+    0,1,1,1,0,
+    0,2,1,2,3,
+    0,4,2,3,4,
+    0,0,3,4,0,
+    0,0,4,5,0,
+    0,0,0,6,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+};
+static const uint8_t s_jet_flame_2[65] = {
+    0,1,1,1,0,
+    3,2,1,2,3,
+    4,3,2,3,4,
+    0,4,3,5,0,
+    0,5,0,4,0,
+    0,6,0,5,0,
+    0,0,0,6,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+};
+static const uint8_t s_jet_flame_3[65] = {
+    0,1,1,1,0,
+    3,2,1,2,3,
+    4,3,1,3,4,
+    4,3,2,3,4,
+    0,4,3,4,0,
+    0,5,3,5,0,
+    0,0,4,0,0,
+    0,0,5,0,0,
+    0,0,6,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+};
+static const uint8_t s_jet_flame_4[65] = {
+    0,1,1,1,0,
+    3,2,1,2,3,
+    4,3,1,3,4,
+    4,3,2,3,4,
+    5,4,3,4,0,
+    0,5,3,4,0,
+    0,4,5,0,0,
+    0,5,0,4,0,
+    0,6,0,5,0,
+    0,0,0,6,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+    0,0,0,0,0,
+};
+static const uint8_t s_jet_flame_5[65] = {
+    0,1,1,1,0,
+    2,1,1,1,2,
+    3,2,1,2,3,
+    4,3,1,3,4,
+    4,3,2,3,4,
+    5,4,3,4,5,
+    0,4,3,4,0,
+    0,5,3,5,0,
+    0,5,4,5,0,
+    0,0,4,0,0,
+    0,0,5,0,0,
+    0,6,0,5,0,
+    0,0,0,6,0,
+};
+const PetFxSprite g_jet_flame = {
+    .width = 5,
+    .height = 13,
+    .at_x = 3,
+    .at_y = 10,
+    .palette = {
+        {0, 0, 0, 0},
+        {255, 251, 232, 255},
+        {255, 233, 138, 255},
+        {255, 201, 60, 255},
+        {255, 140, 26, 255},
+        {232, 67, 30, 255},
+        {158, 29, 18, 255},
+        {0, 0, 0, 0},
+        {0, 0, 0, 0},
+        {0, 0, 0, 0},
+        {0, 0, 0, 0},
+        {0, 0, 0, 0},
+        {0, 0, 0, 0},
+        {0, 0, 0, 0},
+        {0, 0, 0, 0},
+        {0, 0, 0, 0},
+    },
+    .frame_count = 6,
+    .frames = {s_jet_flame_0, s_jet_flame_1, s_jet_flame_2, s_jet_flame_3, s_jet_flame_4, s_jet_flame_5},
 };
