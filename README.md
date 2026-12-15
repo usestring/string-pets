@@ -49,6 +49,7 @@ string-pets uninstall           # remove app, CLI, and local clone
 - **Click** a pet to cheer + get a line of encouragement (or cat noises from String Cat).
 - **Double-click** for its special move (String Cat bats the yarn ball).
 - **Drag & toss** a pet onto the Dock floor or onto the top edge of any window.
+- A pet sitting on a window **rides along** when you drag or move that window.
 - **Right-click** a pet for quick actions (Encourage, Nap/Wake, Toss Yarn, Switch Pet, Dismiss).
 - **Shop** (menu bar): playing earns coins (a click, a toss or batting the yarn pays 1 coin, at most one of each every 3 seconds, plus 1 coin per 15 seconds a pet is awake). 100 coins buy String Cat a jetpack: tossed or dropped, it hovers for 10 to 30 seconds, then floats down. Hovering runs at the walking rate (12 FPS, 8 in Low Power Mode). Untick it in the Shop to take it off.
 

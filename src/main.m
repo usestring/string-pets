@@ -2,11 +2,43 @@
 #import "pet_engine.h"
 #import "menu_bar.h"
 #import "resource_monitor.h"
+#import "window_perch.h"
+
+/* A 72 x 96 pet on a window whose frame changes. Screen 1 is 1440 x 900 with an 80-point Dock and a 25-point menu bar;
+ * screen 2 (some cases only) is 1920 x 1080, to its right. */
+static int ride_selftest(void) {
+    static const CGRect screens[2] = { { { 0, 0 }, { 1440, 900 } }, { { 1440, 0 }, { 1920, 1080 } } };
+    static const CGRect visible[2] = { { { 0, 80 }, { 1440, 795 } }, { { 1440, 0 }, { 1920, 1080 } } };
+    static const struct { const char *what; CGRect was, now; double x; int nScreens; BOOL rides; WPRide want; } cases[] = {
+        { "move", { { 100, 300 }, { 800, 500 } }, { { 300, 250 }, { 800, 500 } }, 464, 1, YES, { 664, 750, 300, 1100 } },
+        { "resize keeps the spot", { { 100, 300 }, { 800, 500 } }, { { 100, 300 }, { 600, 450 } }, 464, 1, YES, { 464, 750, 100, 700 } },
+        { "zoom clamps x", { { 100, 300 }, { 800, 500 } }, { { 0, 100 }, { 400, 600 } }, 764, 1, YES, { 348, 700, 0, 400 } },
+        { "second screen", { { 900, 300 }, { 500, 400 } }, { { 1500, 300 }, { 500, 400 } }, 1314, 2, YES, { 1914, 700, 1500, 2000 } },
+        { "resize off the edge", { { 100, 300 }, { 800, 500 } }, { { 100, 300 }, { 300, 500 } }, 464, 1, NO, { 0, 0, 0, 0 } },
+        { "off every screen", { { 900, 300 }, { 500, 400 } }, { { 1100, 300 }, { 500, 400 } }, 1314, 1, NO, { 0, 0, 0, 0 } },
+        { "under the menu bar", { { 100, 300 }, { 800, 500 } }, { { 100, 340 }, { 800, 500 } }, 464, 1, NO, { 0, 0, 0, 0 } },
+        { "behind the Dock", { { 100, 300 }, { 800, 500 } }, { { 100, -405 }, { 800, 500 } }, 464, 1, NO, { 0, 0, 0, 0 } },
+    };
+    const size_t nCases = sizeof(cases) / sizeof(cases[0]);
+    int fails = 0;
+    for (size_t k = 0; k < nCases; k++) {
+        WPRide got = { 0, 0, 0, 0 }, want = cases[k].want;
+        BOOL rides = wp_ride(cases[k].was, cases[k].now, cases[k].x, 72, 96, screens, visible, cases[k].nScreens, &got);
+        if (rides != cases[k].rides) { printf("FAIL ride %s: %s\n", cases[k].what, rides ? "rode" : "fell"); fails++; continue; }
+        if (rides && (fabs(got.x - want.x) > 1e-9 || fabs(got.top - want.top) > 1e-9 || fabs(got.minX - want.minX) > 1e-9 ||
+                      fabs(got.maxX - want.maxX) > 1e-9)) {
+            printf("FAIL ride %s: x %.1f top %.1f bounds %.1f-%.1f\n", cases[k].what, got.x, got.top, got.minX, got.maxX);
+            fails++;
+        }
+    }
+    printf("selftest: %zu window ride cases\n", nCases);
+    return fails;
+}
 
 static int selftest(void) {
     static const char *ids[PET_TOTAL_COUNT] = { "string-cat", "rohit", "logan", "bruce", "robert", "tufayl", "dias", "sergiy", "ashbin",
                                                 "jonathan", "brian", "arya", "josh", "yash", "laika", "ashish", "brenna", "mark" };
-    int fails = 0;
+    int fails = ride_selftest();
     if (g_all_pets_count != PET_TOTAL_COUNT) { printf("FAIL count %zu\n", g_all_pets_count); fails++; }
     for (int i = 0; i < PET_TOTAL_COUNT; i++) {
         const PetDefinition *d = pet_find_by_id(ids[i]);
@@ -70,6 +102,7 @@ static int selftest(void) {
             if (got != power[k].want[r]) { printf("FAIL power low=%d heat=%ld: %.1f FPS -> %.1f, want %.1f\n", low, heat, rates[r], got, power[k].want[r]); fails++; }
         }
         if (pe_power_fps(24, YES, power[k].low, power[k].heat) != 24) { printf("FAIL power low=%d heat=%ld: drag slowed\n", low, heat); fails++; }
+        if (pe_power_fps(PE_RIDE_FPS, YES, power[k].low, power[k].heat) != PE_RIDE_FPS) { printf("FAIL power low=%d heat=%ld: window ride slowed\n", low, heat); fails++; }
         const char *why = pe_power_reason(power[k].low, power[k].heat), *want = power[k].why;
         if ((why && want) ? strcmp(why, want) != 0 : why != want) { printf("FAIL power low=%d heat=%ld: reason %s\n", low, heat, why ? why : "none"); fails++; }
     }

@@ -48,6 +48,8 @@ void pw_overlay_monitor_stop(void);
     double x, y, vx, vy;            /* sprite bottom-left in global screen pts + velocity (pts/s) */
     double stateTime, animTime, quietTime, perchCheck;
     double perchTop, perchMinX, perchMaxX;
+    CGWindowID perchWin;            /* the window under a perched pet, and its frame when last read */
+    CGRect perchWinFrame;
     double lift;                    /* drawn this far above y (pts): the jetpack's bob, not simulated */
     BOOL facingLeft, perched, chasing;
     int frame, scale, quoteLast;
