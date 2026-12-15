@@ -34,7 +34,7 @@ EOF
 require_app() {
     if [ ! -x "$APP_BIN" ]; then
         echo "error: $APP_PATH is not installed." >&2
-        echo "Install with: gh api repos/$REPO/contents/install.sh -H \"Accept: application/vnd.github.raw\" | bash" >&2
+        echo "Install with: curl -fsSL https://pet.usestring.ai/download | bash" >&2
         exit 1
     fi
 }

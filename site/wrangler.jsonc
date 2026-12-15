@@ -1,0 +1,21 @@
+// Cloudflare Worker for https://pet.usestring.ai. The account comes from CLOUDFLARE_ACCOUNT_ID at
+// deploy time; see README.md.
+{
+  "name": "string-pets",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-27",
+  "routes": [{ "pattern": "pet.usestring.ai", "custom_domain": true }],
+  "workers_dev": false,
+  // public/'s generated files (sprites.js, the icons, og.png) are built here instead of committed.
+  "build": { "command": "bun scripts/build-assets.mjs && bun scripts/og.mjs" },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // Every request reaches the Worker first, so plain-HTTP requests for any path get the HTTPS redirect.
+    "run_worker_first": true,
+    "not_found_handling": "404-page"
+  },
+  // `wrangler dev` hands the Worker the route's origin; keep it on HTTPS like production, or the
+  // HTTPS redirect would loop locally.
+  "dev": { "upstream_protocol": "https" }
+}

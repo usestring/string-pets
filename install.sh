@@ -1,9 +1,7 @@
 #!/bin/bash
 # String Pets installer — builds and installs StringPets.app + `string-pets` CLI locally.
-# Usage (private repo via gh):
-#   gh api repos/usestring/string-pets/contents/install.sh -H "Accept: application/vnd.github.raw" | bash
-# Usage (public repo via curl):
-#   curl -fsSL https://raw.githubusercontent.com/usestring/string-pets/main/install.sh | bash
+# Usage:
+#   curl -fsSL https://pet.usestring.ai/download | bash
 # Options:
 #   --no-launch   Install without launching StringPets.app afterwards
 #   --me <id>     Set your default personal pet id (see `string-pets list`)

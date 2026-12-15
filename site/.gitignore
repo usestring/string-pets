@@ -1,0 +1,8 @@
+.wrangler/
+.dev.vars*
+node_modules/
+# Made by the build command in wrangler.jsonc before every `wrangler dev` and `wrangler deploy`.
+public/sprites.js
+public/favicon.ico
+public/apple-touch-icon.png
+public/og.png
