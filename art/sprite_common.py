@@ -5,7 +5,7 @@ import os
 import struct
 import zlib
 
-ANIM_NAMES = ["idle", "walk", "sit", "cheer", "sleep", "drag", "special"]
+ANIM_NAMES = ["idle", "walk", "sit", "cheer", "sleep", "drag", "special", "hover"]
 ANIM_ENUMS = [
     "PET_ANIM_IDLE",
     "PET_ANIM_WALK",
@@ -14,7 +14,10 @@ ANIM_ENUMS = [
     "PET_ANIM_SLEEP",
     "PET_ANIM_DRAG",
     "PET_ANIM_SPECIAL",
+    "PET_ANIM_HOVER",
 ]
+# Animations a pet may leave out (0 frames): hover is String Cat flying its shop jetpack.
+OPTIONAL_ANIMS = {"hover"}
 
 # Tiny 3x5 bitmap font for contact-sheet labels (zero external deps)
 FONT_3X5 = {
@@ -103,6 +106,9 @@ def compile_pet(pet_id, width, height, palette_map, animations):
     compiled_anims = {}
     for anim in ANIM_NAMES:
         frames = animations.get(anim)
+        if not frames and anim in OPTIONAL_ANIMS:
+            compiled_anims[anim] = []
+            continue
         if not frames or not (1 <= len(frames) <= 4):
             raise ValueError(f"{pet_id}.{anim}: must have 1..4 frames")
         out_frames = []
@@ -174,7 +180,29 @@ def compile_yarn(palette_map, frames, size=8):
     return {"size": size, "palette": palette_rgba, "frames": out_frames}
 
 
-def emit_c_module(header_path, source_path, guard_name, pets, yarn=None):
+def compile_fx(name, palette_map, frames, width, height, at):
+    """Compile an effect sprite with its own palette (1..8 frames, padded to `height` rows) that a pet wears:
+    `at` = (column, row) of the wearer's sprite pixel its top row's center column sits on."""
+    char_to_idx = {".": 0}
+    palette_rgba = [(0, 0, 0, 0)]
+    for ch, color in palette_map.items():
+        char_to_idx[ch] = len(palette_rgba)
+        palette_rgba.append(hex_to_rgba(color))
+    if len(palette_rgba) > 16:
+        raise ValueError(f"{name}: palette exceeds 16 entries")
+    palette_rgba += [(0, 0, 0, 0)] * (16 - len(palette_rgba))
+    if not 1 <= len(frames) <= 8:
+        raise ValueError(f"{name}: must have 1..8 frames")
+    out = []
+    for fi, grid in enumerate(frames):
+        if len(grid) > height or any(len(r) != width for r in grid):
+            raise ValueError(f"{name}[{fi}]: rows must be {width} wide, at most {height} of them")
+        grid = list(grid) + ["." * width] * (height - len(grid))
+        out.append([char_to_idx[c] for row in grid for c in row])
+    return {"name": name, "width": width, "height": height, "at": at, "palette": palette_rgba, "frames": out}
+
+
+def emit_c_module(header_path, source_path, guard_name, pets, yarn=None, fx=()):
     """Emit clean C header + source files with const PetSpriteData structs."""
     os.makedirs(os.path.dirname(header_path), exist_ok=True)
     os.makedirs(os.path.dirname(source_path), exist_ok=True)
@@ -190,6 +218,8 @@ def emit_c_module(header_path, source_path, guard_name, pets, yarn=None):
         h_lines.append(f"extern const PetSpriteData g_sprite_{p['c_ident']};")
     if yarn is not None:
         h_lines.append("extern const YarnSpriteData g_yarn_sprite;")
+    for e in fx:
+        h_lines.append(f"extern const PetFxSprite g_{e['name']};")
     h_lines += ["", f"#endif /* {guard_name} */", ""]
 
     with open(header_path, "w", encoding="utf-8") as f:
@@ -245,6 +275,27 @@ def emit_c_module(header_path, source_path, guard_name, pets, yarn=None):
         c_lines.append("    },")
         c_lines.append("    .frame_count = 4,")
         c_lines.append("    .frames = {s_yarn_frame_0, s_yarn_frame_1, s_yarn_frame_2, s_yarn_frame_3},")
+        c_lines.append("};")
+        c_lines.append("")
+
+    for e in fx:
+        w, h = e["width"], e["height"]
+        for fi, buf in enumerate(e["frames"]):
+            c_lines.append(f"static const uint8_t s_{e['name']}_{fi}[{w * h}] = {{")
+            for r in range(h):
+                c_lines.append("    " + ",".join(str(v) for v in buf[r * w : (r + 1) * w]) + ",")
+            c_lines.append("};")
+        c_lines.append(f"const PetFxSprite g_{e['name']} = {{")
+        c_lines.append(f"    .width = {w},")
+        c_lines.append(f"    .height = {h},")
+        c_lines.append(f"    .at_x = {e['at'][0]},")
+        c_lines.append(f"    .at_y = {e['at'][1]},")
+        c_lines.append("    .palette = {")
+        for r, g, b, a in e["palette"]:
+            c_lines.append(f"        {{{r}, {g}, {b}, {a}}},")
+        c_lines.append("    },")
+        c_lines.append(f"    .frame_count = {len(e['frames'])},")
+        c_lines.append("    .frames = {" + ", ".join(f"s_{e['name']}_{fi}" for fi in range(len(e["frames"]))) + "},")
         c_lines.append("};")
         c_lines.append("")
 
@@ -306,7 +357,7 @@ def render_contact_sheet(png_path, pets, yarn=None, scale=4):
     pad = 10
     header_h = 34
 
-    # Columns: IDLE(2), WALK(4), SIT(2), CHEER(2), SLEEP(2), DRAG(2), SPECIAL(4) = 18 cols
+    # Columns: IDLE(2), WALK(4), SIT(2), CHEER(2), SLEEP(2), DRAG(2), SPECIAL(4), HOVER(3) = 21 cols
     col_specs = [
         ("idle", 0), ("idle", 1),
         ("walk", 0), ("walk", 1), ("walk", 2), ("walk", 3),
@@ -315,6 +366,7 @@ def render_contact_sheet(png_path, pets, yarn=None, scale=4):
         ("sleep", 0), ("sleep", 1),
         ("drag", 0), ("drag", 1),
         ("special", 0), ("special", 1), ("special", 2), ("special", 3),
+        ("hover", 0), ("hover", 1), ("hover", 2),
     ]
     cols = len(col_specs)
     rows = len(pets) + (1 if yarn is not None else 0)

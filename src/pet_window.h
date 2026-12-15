@@ -4,7 +4,7 @@
 #import <QuartzCore/QuartzCore.h>
 #include "pet_types.h"
 
-typedef enum { PB_FALL, PB_IDLE, PB_LOOK, PB_WALK, PB_SIT, PB_CHEER, PB_SLEEP, PB_DRAG, PB_SPECIAL } PetBehavior;
+typedef enum { PB_FALL, PB_IDLE, PB_LOOK, PB_WALK, PB_SIT, PB_CHEER, PB_SLEEP, PB_DRAG, PB_SPECIAL, PB_HOVER } PetBehavior;
 
 @class Pet, SpeechBubble;
 
@@ -48,6 +48,7 @@ void pw_overlay_monitor_stop(void);
     double x, y, vx, vy;            /* sprite bottom-left in global screen pts + velocity (pts/s) */
     double stateTime, animTime, quietTime, perchCheck;
     double perchTop, perchMinX, perchMaxX;
+    double lift;                    /* drawn this far above y (pts): the jetpack's bob, not simulated */
     BOOL facingLeft, perched, chasing;
     int frame, scale, quoteLast;
 }
@@ -59,6 +60,7 @@ void pw_overlay_monitor_stop(void);
 - (CGSize)size;
 - (NSRect)frameRect;
 - (BOOL)hitAt:(NSPoint)globalPoint; /* pixel-accurate */
+- (void)showFlame:(int)frame flipped:(BOOL)flipped; /* a frame of g_jet_flame under the nozzle; -1 hides it */
 - (void)render;
 - (void)dismiss;
 @end

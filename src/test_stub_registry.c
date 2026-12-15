@@ -6,6 +6,7 @@
 static uint8_t s_human[PET_ANIM_COUNT][2][PET_HUMAN_WIDTH * PET_HUMAN_HEIGHT];
 static uint8_t s_cat[PET_ANIM_COUNT][2][PET_CAT_WIDTH * PET_CAT_HEIGHT];
 static uint8_t s_yarn[4][PET_YARN_SIZE * PET_YARN_SIZE];
+static uint8_t s_flame[6][5 * 13];
 
 static void fill_box(uint8_t *px, int w, int h, int x0, int y0, int x1, int y1, uint8_t fill) {
     for (int y = y0; y <= y1 && y < h; y++)
@@ -34,6 +35,9 @@ __attribute__((constructor)) static void stub_build(void) {
             c[(7 + bob) * PET_CAT_WIDTH + 22] = 4;
         }
     }
+    for (int f = 0; f < 6; f++) /* stub flame: 3 wide, one row longer per frame */
+        for (int y = 0; y < 4 + f; y++)
+            for (int x = 1; x <= 3; x++) s_flame[f][y * 5 + x] = (uint8_t)(1 + (y & 1));
     for (int f = 0; f < 4; f++) {
         for (int y = 0; y < PET_YARN_SIZE; y++)
             for (int x = 0; x < PET_YARN_SIZE; x++) {
@@ -48,15 +52,19 @@ __attribute__((constructor)) static void stub_build(void) {
 #define PAL { {0,0,0,0}, {20,24,36,255}, {224,176,140,255}, {30,42,66,255}, {46,151,250,255}, {244,247,252,255} }
 
 static const PetSpriteData s_human_sprite = {
-    "stub-human", PET_HUMAN_WIDTH, PET_HUMAN_HEIGHT, PAL, {2, 2, 2, 2, 2, 2, 2},
-    { HF(0), HF(1), HF(2), HF(3), HF(4), HF(5), HF(6) } };
+    "stub-human", PET_HUMAN_WIDTH, PET_HUMAN_HEIGHT, PAL, {2, 2, 2, 2, 2, 2, 2, 0},
+    { HF(0), HF(1), HF(2), HF(3), HF(4), HF(5), HF(6), { NULL, NULL } } };
 static const PetSpriteData s_cat_sprite = {
-    "string-cat", PET_CAT_WIDTH, PET_CAT_HEIGHT, PAL, {2, 2, 2, 2, 2, 2, 2},
-    { CF(0), CF(1), CF(2), CF(3), CF(4), CF(5), CF(6) } };
+    "string-cat", PET_CAT_WIDTH, PET_CAT_HEIGHT, PAL, {2, 2, 2, 2, 2, 2, 2, 2},
+    { CF(0), CF(1), CF(2), CF(3), CF(4), CF(5), CF(6), CF(7) } };
 
 const YarnSpriteData g_yarn_sprite = {
     PET_YARN_SIZE, { {0,0,0,0}, {20,24,36,255}, {6,71,212,255}, {140,200,255,255} }, 4,
     { s_yarn[0], s_yarn[1], s_yarn[2], s_yarn[3] } };
+
+const PetFxSprite g_jet_flame = {
+    5, 13, 3, 10, { {0,0,0,0}, {255,201,60,255}, {232,67,30,255} }, 6,
+    { s_flame[0], s_flame[1], s_flame[2], s_flame[3], s_flame[4], s_flame[5] } };
 
 static const char *const s_quotes[] = {
     "Small steps still count. Keep going.",

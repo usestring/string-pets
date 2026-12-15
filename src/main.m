@@ -14,7 +14,8 @@ static int selftest(void) {
         const PetSpriteData *s = d->sprite;
         if (s->palette[0].a != 0) { printf("FAIL %s palette[0] not transparent\n", ids[i]); fails++; }
         for (int a = 0; a < PET_ANIM_COUNT; a++) {
-            if (s->frame_counts[a] == 0 || s->frame_counts[a] > PET_MAX_FRAMES_PER_ANIM) { printf("FAIL %s anim %d count\n", ids[i], a); fails++; continue; }
+            BOOL optional = a == PET_ANIM_HOVER; /* only pets that can wear the jetpack have hover frames */
+            if ((s->frame_counts[a] == 0 && !optional) || s->frame_counts[a] > PET_MAX_FRAMES_PER_ANIM) { printf("FAIL %s anim %d count\n", ids[i], a); fails++; continue; }
             for (int f = 0; f < s->frame_counts[a]; f++) {
                 const uint8_t *px = s->frames[a][f];
                 if (!px) { printf("FAIL %s anim %d frame %d null\n", ids[i], a, f); fails++; continue; }
@@ -27,7 +28,29 @@ static int selftest(void) {
         if (!d->quotes || d->quotes->count == 0) { printf("FAIL %s quotes\n", ids[i]); fails++; }
     }
     if (g_yarn_sprite.size != PET_YARN_SIZE || g_yarn_sprite.frame_count == 0) { printf("FAIL yarn\n"); fails++; }
-    /* Low Power Mode / heat: normal rate (falling, walking, idle, asleep, stopped) -> rate in each state */
+    /* the jetpack: String Cat's hover pose and a flame of at least six frames running short to long, since the
+     * engine picks short ones to hover, the middle ones to sink and long ones to brake */
+    const PetDefinition *cat = pet_find_by_id("string-cat");
+    if (!cat || !cat->sprite || cat->sprite->frame_counts[PET_ANIM_HOVER] == 0) { printf("FAIL jetpack hover frames\n"); fails++; }
+    if (g_jet_flame.frame_count < 6 || g_jet_flame.frame_count > PET_FX_MAX_FRAMES) { printf("FAIL jetpack flame count\n"); fails++; }
+    for (int f = 0; f < g_jet_flame.frame_count && f < PET_FX_MAX_FRAMES; f++) {
+        CGImageRef img = pet_decode_frame(g_jet_flame.frames[f], g_jet_flame.width, g_jet_flame.height, g_jet_flame.palette);
+        if (!img || pe_flame_length(f) == 0 || (f && pe_flame_length(f) < pe_flame_length(f - 1))) { printf("FAIL jetpack flame frame %d\n", f); fails++; }
+        if (img) CGImageRelease(img);
+    }
+    /* coins: each kind of play pays 1 coin once 3 s have passed since it last paid; the trickle pays 1 per full
+     * 15 s awake and keeps the rest; the jetpack, the first item, costs 100 */
+    for (int k = 0; k < PE_PLAY_COUNT; k++)
+        if (pe_play_coins((PEPlay)k, 3) != 1 || pe_play_coins((PEPlay)k, 2.9) != 0) { printf("FAIL coins play %d\n", k); fails++; }
+    double awake = 14.9, awake2 = 60.5;
+    int early = pe_trickle_coins(&awake), late = pe_trickle_coins(&awake2);
+    if (early != 0 || awake != 14.9 || late != 4 || awake2 != 0.5) { printf("FAIL coins trickle\n"); fails++; }
+    const PEShopItem *jet = pe_shop_find("jetpack");
+    if (!jet || jet != &pe_shop_items[0] || strcmp(jet->pet, "string-cat") || pe_can_buy(99, jet) || !pe_can_buy(100, jet)) { printf("FAIL shop jetpack\n"); fails++; }
+    /* flying: braking after a toss runs at the falling rate, hovering and sinking at the walking rate (the 12
+     * column below, so Low Power Mode or heat gives 8 and critical heat 1) */
+    if (pe_flight_fps(0, 3) != 12 || pe_flight_fps(16.0 * 3, 3) != 12 || pe_flight_fps(1400, 3) != 24) { printf("FAIL flight fps\n"); fails++; }
+    /* Low Power Mode / heat: normal rate (falling or braking, walking or hovering, idle, asleep, stopped) -> rate in each state */
     static const double rates[5] = { 24, 12, 3, 1, 0 };
     static const struct { BOOL low; NSProcessInfoThermalState heat; double want[5]; const char *why; } power[] = {
         { NO, NSProcessInfoThermalStateNominal, { 24, 12, 3, 1, 0 }, NULL },
@@ -68,6 +91,7 @@ static int selftest(void) {
     (void)n;
     self.engine = [[PetEngine alloc] init];
     self.engine.persist = (self.cliPets.count == 0 && self.bench <= 0);
+    if (self.bench <= 0) [self.engine loadShop]; /* before any pet spawns, so a jetpack cat flies in */
     if (self.persist) [self.engine loadPreferences];
     if (self.cliScale) self.engine.scale = self.cliScale;
     if (self.bench > 0) { self.engine.benchMode = self.benchMode; self.engine.perching = NO; /* deterministic floor-only bench */ }

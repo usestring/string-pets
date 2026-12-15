@@ -2,6 +2,7 @@
 #import "speech_bubble.h"
 #import "yarn_ball.h"
 #import "window_perch.h"
+#import "exhaust.h"
 #import <QuartzCore/QuartzCore.h>
 
 static NSString *first_name(const PetDefinition *def) {
@@ -28,16 +29,54 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     return lowPower ? "Low Power" : NULL;
 }
 
+#define PE_BRAKE_SPEED 40.0 /* sprite pixels a second: faster than this, a flying pet is still braking */
+
+double pe_flight_fps(double speed, int scale) { return speed > PE_BRAKE_SPEED * scale ? 24 : PE_FLIGHT_FPS; }
+
+int pe_flame_length(int f) {
+    static int len[PET_FX_MAX_FRAMES];
+    const PetFxSprite *fx = &g_jet_flame;
+    if (f < 0 || f >= fx->frame_count || f >= PET_FX_MAX_FRAMES) return 0;
+    if (!len[f])
+        for (int i = 0; i < fx->width * fx->height; i++)
+            if (fx->frames[f][i]) len[f] = i / fx->width + 1;
+    return len[f];
+}
+
+int pe_play_coins(PEPlay play, double since) { return (unsigned)play < (unsigned)PE_PLAY_COUNT && since >= 3 ? 1 : 0; }
+
+int pe_trickle_coins(double *awake) {
+    if (!(*awake >= 15)) return 0;
+    int n = (int)(*awake / 15);
+    *awake -= n * 15;
+    return n;
+}
+
+const PEShopItem pe_shop_items[] = {
+    { "jetpack", "Jetpack", "string-cat", 100, "Hovers instead of falling, then floats down" },
+};
+const size_t pe_shop_count = sizeof(pe_shop_items) / sizeof(pe_shop_items[0]);
+
+const PEShopItem *pe_shop_find(const char *id) {
+    for (size_t i = 0; id && i < pe_shop_count; i++)
+        if (!strcmp(pe_shop_items[i].id, id)) return &pe_shop_items[i];
+    return NULL;
+}
+
+BOOL pe_can_buy(long coins, const PEShopItem *item) { return item && coins >= item->price; }
+
 @implementation PetEngine {
     NSMutableArray<Pet *> *_pets;
     YarnBall *_yarn;
     dispatch_source_t _timer;
-    BOOL _suspended, _displayAsleep, _sessionInactive, _screenLocked, _yarnMoving, _lowPower;
+    BOOL _suspended, _displayAsleep, _sessionInactive, _screenLocked, _yarnMoving, _lowPower, _shopLoaded, _exhaustLive;
     NSProcessInfoThermalState _thermal;
     double _lastScreenRefresh;
     double _interval, _lastTick, _nextAutoQuote, _socialCooldown;
     NSRect _scrFrame[8], _scrVis[8];
-    int _nScreens;
+    int _nScreens, _flameFrame;
+    double _awake, _paidAt[PE_PLAY_COUNT], _flameClock, _emberClock, _smokeClock;
+    NSMutableSet<NSString *> *_owned, *_equipped;
 }
 
 - (instancetype)init {
@@ -48,6 +87,7 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
         __weak PetEngine *ws = self;
         dispatch_source_set_event_handler(_timer, ^{ [ws tick]; });
         _suspended = YES; /* created suspended */
+        for (int i = 0; i < PE_PLAY_COUNT; i++) _paidAt[i] = -1e9;
         NSNotificationCenter *wc = NSWorkspace.sharedWorkspace.notificationCenter;
         [wc addObserver:self selector:@selector(displaySlept:) name:NSWorkspaceScreensDidSleepNotification object:nil];
         [wc addObserver:self selector:@selector(displayWoke:) name:NSWorkspaceScreensDidWakeNotification object:nil];
@@ -110,6 +150,71 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     [self updateCadence];
 }
 - (void)setQuiet:(BOOL)q { _quiet = q; if (q) for (Pet *p in _pets) [p.bubble hide]; [self savePreferences]; }
+
+#pragma mark - Shop
+
+- (void)loadShop {
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    _coins = MAX(0, (long)[d integerForKey:@"Coins"]);
+    _owned = [NSMutableSet set];
+    _equipped = [NSMutableSet set];
+    for (id i in [d arrayForKey:@"ShopOwned"])
+        if ([i isKindOfClass:NSString.class] && pe_shop_find([i UTF8String])) [_owned addObject:i];
+    for (id i in [d arrayForKey:@"ShopEquipped"])
+        if ([_owned containsObject:i]) [_equipped addObject:i];
+    _shopLoaded = YES;
+}
+
+- (void)saveShop {
+    if (!_shopLoaded) return;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    [d setInteger:_coins forKey:@"Coins"];
+    [d setObject:_owned.allObjects forKey:@"ShopOwned"];
+    [d setObject:_equipped.allObjects forKey:@"ShopEquipped"];
+}
+
+- (void)addCoins:(int)n {
+    if (n <= 0 || !_shopLoaded) return;
+    _coins += n;
+    [NSUserDefaults.standardUserDefaults setInteger:_coins forKey:@"Coins"];
+}
+
+- (void)played:(PEPlay)play {
+    double now = CACurrentMediaTime();
+    int n = pe_play_coins(play, now - _paidAt[play]);
+    if (n) { _paidAt[play] = now; [self addCoins:n]; }
+}
+
+- (BOOL)owns:(NSString *)iid { return [_owned containsObject:iid]; }
+- (BOOL)isEquipped:(NSString *)iid { return [_equipped containsObject:iid]; }
+
+- (void)buy:(NSString *)iid {
+    const PEShopItem *it = pe_shop_find(iid.UTF8String);
+    if (!_shopLoaded || [self owns:iid] || !pe_can_buy(_coins, it)) return;
+    _coins -= it->price;
+    [_owned addObject:iid];
+    [self equip:iid on:YES];
+}
+
+- (void)toggleEquipped:(NSString *)iid {
+    if ([self owns:iid]) [self equip:iid on:![self isEquipped:iid]];
+}
+
+- (void)equip:(NSString *)iid on:(BOOL)on {
+    if (on) [_equipped addObject:iid];
+    else [_equipped removeObject:iid];
+    [self saveShop];
+    for (Pet *p in _pets) /* taken off mid-flight: it falls the usual way */
+        if (p->behavior == PB_HOVER && ![self flies:p]) [self enter:p behavior:PB_FALL duration:0];
+    [self updateCadence];
+}
+
+/* the jetpack is the only gear so far; a pet needs hover frames to wear it */
+- (BOOL)flies:(Pet *)p {
+    const PEShopItem *jet = pe_shop_find("jetpack");
+    return jet && [_equipped containsObject:@(jet->id)] && !strcmp(p->def->id, jet->pet) &&
+           p->def->sprite->frame_counts[PET_ANIM_HOVER] > 0;
+}
 
 #pragma mark - Roster
 
@@ -215,10 +320,12 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     if (![self hidden] && _pets.count > 0) {
         fps = 1.0;
         if (_yarnMoving) fps = MAX(fps, (_yarn && [_yarn airborne]) ? 24 : 12);
+        if (_exhaustLive) fps = MAX(fps, PE_FLIGHT_FPS);
         for (Pet *p in _pets) {
             if (p->behavior == PB_DRAG) dragging = YES;
             switch (p->behavior) {
                 case PB_DRAG: case PB_FALL: fps = MAX(fps, 24); break;
+                case PB_HOVER: fps = MAX(fps, pe_flight_fps(hypot(p->vx, p->vy), _scale)); break;
                 case PB_WALK: case PB_CHEER: case PB_SPECIAL: fps = MAX(fps, 12); break;
                 case PB_IDLE: case PB_SIT: case PB_LOOK: fps = MAX(fps, 3); break;
                 case PB_SLEEP: break;
@@ -229,6 +336,8 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     _currentFPS = fps;
     if (fps == 0) {
         pw_overlay_monitor_stop(); /* 0 pets or hidden: no cursor poll */
+        ex_clear();
+        _exhaustLive = NO;
         if (!_suspended) { dispatch_suspend(_timer); _suspended = YES; }
         _interval = 0;
         return;
@@ -282,11 +391,12 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
 #pragma mark - Behaviors
 
 - (void)enter:(Pet *)p behavior:(PetBehavior)b duration:(double)d {
+    if (p->behavior == PB_HOVER && b != PB_HOVER) [self cutEngine:p];
     p->behavior = b;
     p->stateTime = d;
     p->chasing = NO;
     static const PetAnimState map[] = { PET_ANIM_DRAG, PET_ANIM_IDLE, PET_ANIM_IDLE, PET_ANIM_WALK, PET_ANIM_SIT,
-                                        PET_ANIM_CHEER, PET_ANIM_SLEEP, PET_ANIM_DRAG, PET_ANIM_SPECIAL };
+                                        PET_ANIM_CHEER, PET_ANIM_SLEEP, PET_ANIM_DRAG, PET_ANIM_SPECIAL, PET_ANIM_HOVER };
     p.anim = map[b];
 }
 
@@ -317,15 +427,22 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
         case PB_DRAG:
             [p advanceAnim:dt fps:10];
             return;
-        case PB_FALL: {
+        case PB_FALL: case PB_HOVER: {
+            /* String Cat in its jetpack hovers instead of falling; one already on the floor just lands */
+            if (p->behavior == PB_FALL && [self flies:p] && p->y > NSMinY(vis) + 1)
+                [self enter:p behavior:PB_HOVER duration:frand(10, 30)];
+            PetBehavior b = p->behavior;
             /* substeps of at most 50 ms: a slower tick still simulates the full dt */
             int steps = MAX(1, (int)ceil(dt / 0.05));
             double stepDt = dt / steps;
-            for (int i = 0; i < steps && p->behavior == PB_FALL; i++) {
+            for (int i = 0; i < steps && p->behavior == b; i++) {
                 double prevY = p->y;
-                double g = 1800.0 * _scale / 3.0;
-                p->vy -= g * stepDt;
-                p->vx *= pow(0.65, stepDt);
+                if (b == PB_HOVER) [self thrust:p dt:stepDt];
+                else {
+                    double g = 1800.0 * _scale / 3.0;
+                    p->vy -= g * stepDt;
+                    p->vx *= pow(0.65, stepDt);
+                }
                 p->x += p->vx * stepDt;
                 p->y += p->vy * stepDt;
                 if (fabs(p->vx) > 40) p->facingLeft = (p->vx < 0);
@@ -348,6 +465,7 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
                 }
             }
             if (p->behavior == PB_FALL) [p advanceAnim:dt fps:10];
+            if (p->behavior == PB_HOVER) [self exhaust:p dt:dt];
             return;
         }
         default: break;
@@ -405,6 +523,60 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
         if (p->behavior == PB_SLEEP) { p->quietTime = 0; [self enter:p behavior:PB_IDLE duration:2]; }
         else [self chooseNext:p];
     }
+}
+
+#pragma mark - Jetpack
+
+/* The jetpack for one substep: brake to a stop and hover, then once stateTime runs out sink at 16 sprite
+ * pixels a second onto the landings a fall uses. The bob is only drawn (Pet.lift): a pet at rest has no
+ * downward speed, so it skips the window-top checks a fall makes. */
+- (void)thrust:(Pet *)p dt:(double)h {
+    double keep = exp(-8.0 * h), sink = p->stateTime > 0 ? 0 : -16.0 * _scale;
+    p->vx *= keep;
+    p->vy = sink + (p->vy - sink) * keep;
+    if (fabs(p->vx) < 1) p->vx = 0;
+    if (fabs(p->vy - sink) < 1) p->vy = sink;
+    /* up to 2 sprite pixels over 1.6 s, easing out once it sinks */
+    p->lift = sink < 0 ? p->lift * keep : _scale * (1 - cos(2 * M_PI / 1.6 * p->stateTime));
+}
+
+/* global point under the nozzle of the hover pose */
+- (NSPoint)nozzle:(Pet *)p {
+    const PetFxSprite *fx = &g_jet_flame;
+    double col = p->facingLeft ? p->def->sprite->width - fx->at_x - 0.5 : fx->at_x + 0.5;
+    return NSMakePoint(p->x + col * _scale, p->y + p->lift + (p->def->sprite->height - fx->at_y) * _scale);
+}
+
+/* The flame follows the thrust (its frames run short to long): short while hovering, medium while sinking,
+ * long while braking after a toss, each time a random other frame of the three, sometimes mirrored, so it
+ * never loops. Embers and smoke leave the tip at rates that follow the thrust too. */
+- (void)exhaust:(Pet *)p dt:(double)dt {
+    BOOL braking = hypot(p->vx, p->vy) > PE_BRAKE_SPEED * _scale, sinking = p->stateTime <= 0;
+    int lo = MIN(braking ? 3 : sinking ? 2 : 0, g_jet_flame.frame_count - 3);
+    _flameClock -= dt;
+    if (_flameClock <= 0 || _flameFrame < lo || _flameFrame > lo + 2) {
+        int f = lo + (int)arc4random_uniform(3);
+        if (f == _flameFrame) f = lo + (f - lo + 1 + (int)arc4random_uniform(2)) % 3;
+        _flameFrame = f;
+        _flameClock = 1 / PE_FLIGHT_FPS;
+        [p showFlame:f flipped:arc4random_uniform(2)];
+    }
+    NSPoint tip = [self nozzle:p];
+    tip.y -= pe_flame_length(_flameFrame) * _scale;
+    double ember = braking ? 0.06 : sinking ? 0.25 : 0.5, smoke = braking ? 0.1 : sinking ? 0.35 : 0.7;
+    for (_emberClock -= dt; _emberClock <= 0; _emberClock += ember) ex_emit(tip, NO, _scale);
+    for (_smokeClock -= dt; _smokeClock <= 0; _smokeClock += smoke) ex_emit(tip, YES, _scale);
+    _exhaustLive = YES;
+}
+
+/* landing, a grab or taking it off: the flame cuts out in a puff of smoke and sparks */
+- (void)cutEngine:(Pet *)p {
+    NSPoint n = [self nozzle:p];
+    for (int i = 0; i < 5; i++) ex_emit(n, i < 3, _scale);
+    _exhaustLive = YES;
+    _flameClock = 0; /* the next flight lights its flame on its first tick */
+    [p showFlame:-1 flipped:NO];
+    p->lift = 0;
 }
 
 - (void)socialStep:(double)dt {
@@ -467,7 +639,13 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     _lastTick = now;
     _tickCount++;
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-    for (NSUInteger i = 0; i < _pets.count; i++) [self stepPet:_pets[i] dt:dt];
+    if (_exhaustLive) _exhaustLive = ex_step(dt);
+    BOOL awake = NO;
+    for (NSUInteger i = 0; i < _pets.count; i++) {
+        [self stepPet:_pets[i] dt:dt];
+        awake = awake || _pets[i]->behavior != PB_SLEEP;
+    }
+    if (awake) { _awake += dt; [self addCoins:pe_trickle_coins(&_awake)]; }
     if (_yarn && _yarnMoving) { _yarnMoving = [_yarn step:dt]; [_yarn render]; }
     [self socialStep:dt];
     if (now >= _nextAutoQuote) {
@@ -491,16 +669,17 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
 - (void)petClicked:(Pet *)p {
     [self wake:p];
     if (p->behavior == PB_FALL || p->behavior == PB_DRAG) return;
-    [self enter:p behavior:PB_CHEER duration:2];
+    [self played:PE_PLAY_TALK];
+    if (p->behavior != PB_HOVER) [self enter:p behavior:PB_CHEER duration:2]; /* a hovering cat talks in the air */
     [self speak:p];
     [self updateCadence];
 }
 
 - (void)petDoubleClicked:(Pet *)p {
     [self wake:p];
-    if (p->behavior == PB_FALL || p->behavior == PB_DRAG) return;
+    if (p->behavior == PB_FALL || p->behavior == PB_DRAG || p->behavior == PB_HOVER) return;
     [self enter:p behavior:PB_SPECIAL duration:2];
-    if (p->def->is_mascot) [self tossYarnFrom:p];
+    if (p->def->is_mascot) { [self tossYarnFrom:p]; [self played:PE_PLAY_YARN]; }
     [self updateCadence];
 }
 
@@ -525,6 +704,7 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     if (fabs(p->vx) > 40) p->facingLeft = (p->vx < 0);
     p->behavior = PB_FALL;
     p.anim = PET_ANIM_DRAG;
+    [self played:PE_PLAY_TOSS];
     _lastTick = CACurrentMediaTime();
     wp_invalidate();
     [self updateCadence];
@@ -546,7 +726,7 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     if (!cat) { cat = [self addPet:@"string-cat" at:[self spawnPoint]]; [self savePreferences]; }
     if (cat && cat->behavior != PB_DRAG) {
         [self wake:cat];
-        if (cat->behavior != PB_FALL) [self enter:cat behavior:PB_SPECIAL duration:1.2];
+        if (cat->behavior != PB_FALL && cat->behavior != PB_HOVER) [self enter:cat behavior:PB_SPECIAL duration:1.2];
         [self tossYarnFrom:cat];
     }
 }
@@ -573,6 +753,7 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
     NSPoint cv = NSMakePoint(MAX(-cap, MIN(cap, v.x)), MAX(-cap, MIN(cap, v.y)));
     if (moved) [_yarn kick:cv];
     else [_yarn kick:NSMakePoint((arc4random_uniform(2) ? 1 : -1) * frand(150, 350), frand(250, 400))];
+    [self played:PE_PLAY_YARN];
     _yarnMoving = YES;
     _lastTick = CACurrentMediaTime();
     [self updateCadence];
@@ -624,7 +805,7 @@ const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
 - (void)menuNap:(NSMenuItem *)i {
     Pet *p = i.representedObject;
     if (p->behavior == PB_SLEEP) { [self wake:p]; [self enter:p behavior:PB_CHEER duration:1.5]; }
-    else if (p->behavior != PB_FALL && p->behavior != PB_DRAG) [self enter:p behavior:PB_SLEEP duration:frand(300, 900)];
+    else if (p->behavior != PB_FALL && p->behavior != PB_DRAG && p->behavior != PB_HOVER) [self enter:p behavior:PB_SLEEP duration:frand(300, 900)];
     [self updateCadence];
 }
 - (void)menuToss:(NSMenuItem *)i { (void)i; [self tossYarn]; }

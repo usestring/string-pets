@@ -118,8 +118,8 @@ typedef struct { NSPoint pt; NSTimeInterval t; } PWDragSample;
     if (!_target) return;
     s_mouseCaptured = YES;
     if ([_target isKindOfClass:[Pet class]]) {
-        Pet *p = _target;
-        _grab = NSMakePoint(m.x - p->x, m.y - p->y);
+        NSRect r = [(Pet *)_target frameRect]; /* where it is drawn, so a bobbing pet does not jump when grabbed */
+        _grab = NSMakePoint(m.x - r.origin.x, m.y - r.origin.y);
     } else {
         _grab = NSZeroPoint;
     }
@@ -280,12 +280,14 @@ static void pw_hover_at(NSPoint m) {
 
 #pragma mark - Pet
 
+static CGImageRef s_flameImgs[PET_FX_MAX_FRAMES]; /* decoded once, shared, never freed: a few hundred bytes */
+
 @implementation Pet {
     CGImageRef _imgs[PET_ANIM_COUNT][PET_MAX_FRAMES_PER_ANIM];
     CGImageRef _shown;
     BOOL _shownFlip, _dirtyGeom;
     long _shownX, _shownY;
-    CALayer *_layer;
+    CALayer *_layer, *_flame;
 }
 
 - (instancetype)initWithDefinition:(const PetDefinition *)d scale:(int)s {
@@ -306,14 +308,44 @@ static void pw_hover_at(NSPoint m) {
 }
 
 - (CGSize)size { return CGSizeMake(def->sprite->width * scale, def->sprite->height * scale); }
-- (NSRect)frameRect { CGSize s = [self size]; return NSMakeRect(x, y, s.width, s.height); }
+- (NSRect)frameRect { CGSize s = [self size]; return NSMakeRect(x, y + lift, s.width, s.height); }
+
+/* the flame is a sublayer, so it moves and mirrors with the pet; it may hang below the pet's bounds */
+- (void)layoutFlame {
+    const PetFxSprite *fx = &g_jet_flame;
+    double w = fx->width * scale, h = fx->height * scale, top = (def->sprite->height - fx->at_y) * scale;
+    _flame.bounds = CGRectMake(0, 0, w, h); /* not frame: the flame may carry a flip transform */
+    _flame.position = CGPointMake((fx->at_x - fx->width / 2) * scale + w / 2, top - h / 2);
+}
 
 - (void)setScale:(int)s {
     scale = s;
     CGSize sz = [self size];
     pw_tx_touch();
     _layer.bounds = CGRectMake(0, 0, sz.width, sz.height);
+    if (_flame) [self layoutFlame];
     _dirtyGeom = YES;
+}
+
+- (void)showFlame:(int)f flipped:(BOOL)flipped {
+    const PetFxSprite *fx = &g_jet_flame;
+    if (f < 0 || f >= fx->frame_count) {
+        if (_flame && !_flame.hidden) { pw_tx_touch(); _flame.hidden = YES; }
+        return;
+    }
+    pw_tx_touch();
+    if (!_flame) {
+        _flame = [CALayer layer];
+        _flame.magnificationFilter = kCAFilterNearest;
+        _flame.contentsScale = 1.0;
+        _flame.actions = _layer.actions;
+        [_layer addSublayer:_flame];
+        [self layoutFlame];
+    }
+    if (!s_flameImgs[f]) s_flameImgs[f] = pet_decode_frame(fx->frames[f], fx->width, fx->height, fx->palette);
+    _flame.contents = (__bridge id)s_flameImgs[f];
+    _flame.transform = flipped ? CATransform3DMakeScale(-1, 1, 1) : CATransform3DIdentity;
+    _flame.hidden = NO;
 }
 
 - (void)setAnim:(PetAnimState)a {
@@ -369,7 +401,7 @@ static void pw_hover_at(NSPoint m) {
 - (void)render {
     CGImageRef img = [self currentImage];
     CGSize sz = [self size];
-    long rx = lround(x), ry = lround(y);
+    long rx = lround(x), ry = lround(y + lift);
     NSPoint origin;
     CALayer *root = pw_overlay_root_for(NSMakePoint(rx + sz.width / 2, ry + sz.height / 2), &origin);
     BOOL reparent = root && _layer.superlayer != root;

@@ -563,7 +563,7 @@ const PetSpriteData g_sprite_brian = {
         {232, 116, 42, 255},
         {122, 52, 16, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_brian_idle_0, s_brian_idle_1, NULL, NULL},
         {s_brian_walk_0, s_brian_walk_1, s_brian_walk_2, s_brian_walk_3},
@@ -572,6 +572,7 @@ const PetSpriteData g_sprite_brian = {
         {s_brian_sleep_0, s_brian_sleep_1, NULL, NULL},
         {s_brian_drag_0, s_brian_drag_1, NULL, NULL},
         {s_brian_special_0, s_brian_special_1, s_brian_special_2, s_brian_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -1137,7 +1138,7 @@ const PetSpriteData g_sprite_arya = {
         {140, 200, 255, 255},
         {255, 255, 255, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_arya_idle_0, s_arya_idle_1, NULL, NULL},
         {s_arya_walk_0, s_arya_walk_1, s_arya_walk_2, s_arya_walk_3},
@@ -1146,6 +1147,7 @@ const PetSpriteData g_sprite_arya = {
         {s_arya_sleep_0, s_arya_sleep_1, NULL, NULL},
         {s_arya_drag_0, s_arya_drag_1, NULL, NULL},
         {s_arya_special_0, s_arya_special_1, s_arya_special_2, s_arya_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -1711,7 +1713,7 @@ const PetSpriteData g_sprite_josh = {
         {0, 0, 0, 0},
         {0, 0, 0, 0},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_josh_idle_0, s_josh_idle_1, NULL, NULL},
         {s_josh_walk_0, s_josh_walk_1, s_josh_walk_2, s_josh_walk_3},
@@ -1720,6 +1722,7 @@ const PetSpriteData g_sprite_josh = {
         {s_josh_sleep_0, s_josh_sleep_1, NULL, NULL},
         {s_josh_drag_0, s_josh_drag_1, NULL, NULL},
         {s_josh_special_0, s_josh_special_1, s_josh_special_2, s_josh_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -2285,7 +2288,7 @@ const PetSpriteData g_sprite_yash = {
         {242, 194, 48, 255},
         {255, 255, 255, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_yash_idle_0, s_yash_idle_1, NULL, NULL},
         {s_yash_walk_0, s_yash_walk_1, s_yash_walk_2, s_yash_walk_3},
@@ -2294,6 +2297,7 @@ const PetSpriteData g_sprite_yash = {
         {s_yash_sleep_0, s_yash_sleep_1, NULL, NULL},
         {s_yash_drag_0, s_yash_drag_1, NULL, NULL},
         {s_yash_special_0, s_yash_special_1, s_yash_special_2, s_yash_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -2859,7 +2863,7 @@ const PetSpriteData g_sprite_laika = {
         {242, 194, 48, 255},
         {255, 242, 176, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_laika_idle_0, s_laika_idle_1, NULL, NULL},
         {s_laika_walk_0, s_laika_walk_1, s_laika_walk_2, s_laika_walk_3},
@@ -2868,6 +2872,7 @@ const PetSpriteData g_sprite_laika = {
         {s_laika_sleep_0, s_laika_sleep_1, NULL, NULL},
         {s_laika_drag_0, s_laika_drag_1, NULL, NULL},
         {s_laika_special_0, s_laika_special_1, s_laika_special_2, s_laika_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -3433,7 +3438,7 @@ const PetSpriteData g_sprite_ashish = {
         {140, 200, 255, 255},
         {42, 44, 51, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_ashish_idle_0, s_ashish_idle_1, NULL, NULL},
         {s_ashish_walk_0, s_ashish_walk_1, s_ashish_walk_2, s_ashish_walk_3},
@@ -3442,6 +3447,7 @@ const PetSpriteData g_sprite_ashish = {
         {s_ashish_sleep_0, s_ashish_sleep_1, NULL, NULL},
         {s_ashish_drag_0, s_ashish_drag_1, NULL, NULL},
         {s_ashish_special_0, s_ashish_special_1, s_ashish_special_2, s_ashish_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -4007,7 +4013,7 @@ const PetSpriteData g_sprite_brenna = {
         {232, 176, 48, 255},
         {242, 138, 168, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_brenna_idle_0, s_brenna_idle_1, NULL, NULL},
         {s_brenna_walk_0, s_brenna_walk_1, s_brenna_walk_2, s_brenna_walk_3},
@@ -4016,6 +4022,7 @@ const PetSpriteData g_sprite_brenna = {
         {s_brenna_sleep_0, s_brenna_sleep_1, NULL, NULL},
         {s_brenna_drag_0, s_brenna_drag_1, NULL, NULL},
         {s_brenna_special_0, s_brenna_special_1, s_brenna_special_2, s_brenna_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };
 
@@ -4581,7 +4588,7 @@ const PetSpriteData g_sprite_mark = {
         {62, 142, 224, 255},
         {32, 35, 44, 255},
     },
-    .frame_counts = {2, 4, 2, 2, 2, 2, 4},
+    .frame_counts = {2, 4, 2, 2, 2, 2, 4, 0},
     .frames = {
         {s_mark_idle_0, s_mark_idle_1, NULL, NULL},
         {s_mark_walk_0, s_mark_walk_1, s_mark_walk_2, s_mark_walk_3},
@@ -4590,5 +4597,6 @@ const PetSpriteData g_sprite_mark = {
         {s_mark_sleep_0, s_mark_sleep_1, NULL, NULL},
         {s_mark_drag_0, s_mark_drag_1, NULL, NULL},
         {s_mark_special_0, s_mark_special_1, s_mark_special_2, s_mark_special_3},
+        {NULL, NULL, NULL, NULL},
     },
 };

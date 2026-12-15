@@ -123,6 +123,28 @@ static const MBGroup kGroups[] = {
     [self add:squad title:[NSString stringWithFormat:@"Full Chaos (All %zu)", g_all_pets_count] action:@selector(preset:) obj:all state:NO];
     squadItem.submenu = squad;
 
+    NSMenuItem *shopItem = [m addItemWithTitle:@"Shop" action:nil keyEquivalent:@""];
+    NSMenu *shop = [[NSMenu alloc] init];
+    shop.autoenablesItems = NO; /* an item is enabled when the coins cover it */
+    NSMenuItem *bal = [shop addItemWithTitle:[NSString stringWithFormat:@"Coins: %ld", _engine.coins] action:nil keyEquivalent:@""];
+    bal.enabled = NO;
+    [shop addItem:NSMenuItem.separatorItem];
+    for (size_t k = 0; k < pe_shop_count; k++) {
+        const PEShopItem *it = &pe_shop_items[k];
+        NSString *iid = @(it->id);
+        const PetDefinition *def = pet_find_by_id(it->pet);
+        NSString *name = [NSString stringWithFormat:@"%s for %@", it->title, def ? first_name(def) : @(it->pet)];
+        NSMenuItem *mi;
+        if ([_engine owns:iid]) {
+            mi = [self add:shop title:name action:@selector(equip:) obj:iid state:[_engine isEquipped:iid]];
+        } else {
+            mi = [self add:shop title:[NSString stringWithFormat:@"%@ · %d coins", name, it->price] action:@selector(buy:) obj:iid state:NO];
+            mi.enabled = pe_can_buy(_engine.coins, it);
+        }
+        mi.toolTip = @(it->tooltip);
+    }
+    shopItem.submenu = shop;
+
     [m addItem:NSMenuItem.separatorItem];
     [self add:m title:@"Toss Yarn Ball" action:@selector(toss:) obj:nil state:NO];
     [self add:m title:@"Encourage Now" action:@selector(encourage:) obj:nil state:NO];
@@ -150,6 +172,8 @@ static const MBGroup kGroups[] = {
 - (void)preset:(NSMenuItem *)i { [_engine setActivePets:i.representedObject]; }
 - (void)toss:(NSMenuItem *)i { (void)i; [_engine tossYarn]; }
 - (void)encourage:(NSMenuItem *)i { (void)i; [_engine encourageNow]; }
+- (void)buy:(NSMenuItem *)i { [_engine buy:i.representedObject]; }
+- (void)equip:(NSMenuItem *)i { [_engine toggleEquipped:i.representedObject]; }
 - (void)scale:(NSMenuItem *)i { _engine.scale = [i.representedObject intValue]; }
 - (void)cadence:(NSMenuItem *)i { _engine.cadence = (PECadence)[i.representedObject intValue]; }
 - (void)perch:(NSMenuItem *)i { (void)i; _engine.perching = !_engine.perching; }

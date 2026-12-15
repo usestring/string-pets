@@ -17,7 +17,13 @@ typedef enum { PE_CADENCE_OCCASIONAL = 0, PE_CADENCE_RARE = 1, PE_CADENCE_CLICK_
 @property (nonatomic, readonly) NSString *powerReason; /* @"Low Power", @"Hot" or nil */
 @property (nonatomic, readonly) uint64_t tickCount;
 @property (nonatomic, readonly) uint64_t tickNanos; /* CPU-side time spent inside engine ticks */
+@property (nonatomic, readonly) long coins;
 - (void)loadPreferences;
+- (void)loadShop; /* coins and gear: every launch but --bench, --pet ones included */
+- (BOOL)owns:(NSString *)itemId;
+- (BOOL)isEquipped:(NSString *)itemId;
+- (void)buy:(NSString *)itemId; /* spends its price; new gear starts equipped */
+- (void)toggleEquipped:(NSString *)itemId;
 - (void)savePreferences;
 - (NSArray<NSString *> *)activeIds;
 - (BOOL)isActive:(NSString *)petId;
@@ -35,5 +41,28 @@ typedef enum { PE_CADENCE_OCCASIONAL = 0, PE_CADENCE_RARE = 1, PE_CADENCE_CLICK_
  * full table. A drag or a stopped timer keeps its rate. */
 double pe_power_fps(double fps, BOOL dragging, BOOL lowPower, NSProcessInfoThermalState thermal);
 const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal); /* "Hot", "Low Power" or NULL */
+
+/* Flying on the jetpack: hovering and sinking run at this rate; braking after a toss runs at the falling rate. */
+#define PE_FLIGHT_FPS 12.0
+double pe_flight_fps(double speed, int scale); /* speed in pts/s */
+int pe_flame_length(int frame);                /* rows of g_jet_flame's frame down to its tip */
+
+/* Coins: play earns them, the Shop submenu spends them. --selftest checks these rules. */
+typedef enum { PE_PLAY_TALK, PE_PLAY_TOSS, PE_PLAY_YARN, PE_PLAY_COUNT } PEPlay;
+int pe_play_coins(PEPlay play, double secondsSinceLastPaid); /* 1, or 0 within 3 s of the last paid play of that kind */
+int pe_trickle_coins(double *awakeSeconds); /* 1 per full 15 s with a pet awake on screen; keeps the remainder */
+
+/* One row per item. A new item needs a row and whatever it does; the jetpack makes String Cat fly. */
+typedef struct {
+    const char *id;  /* kept in the ShopOwned and ShopEquipped defaults */
+    const char *title;
+    const char *pet; /* id of the pet that wears it */
+    int price;       /* coins */
+    const char *tooltip;
+} PEShopItem;
+extern const PEShopItem pe_shop_items[];
+extern const size_t pe_shop_count;
+const PEShopItem *pe_shop_find(const char *id);
+BOOL pe_can_buy(long coins, const PEShopItem *item);
 
 #endif
