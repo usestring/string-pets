@@ -62,8 +62,8 @@ const YarnSpriteData g_yarn_sprite = {
     PET_YARN_SIZE, { {0,0,0,0}, {20,24,36,255}, {6,71,212,255}, {140,200,255,255} }, 4,
     { s_yarn[0], s_yarn[1], s_yarn[2], s_yarn[3] } };
 
-const PetFxSprite g_jet_flame = {
-    5, 13, 3, 10, { {0,0,0,0}, {255,201,60,255}, {232,67,30,255} }, 6,
+const PetFxSprite g_jet_flame = { /* one flame under each side of the stub cat's body box, clear of its legs */
+    5, 13, 2, { {8, 20}, {16, 20} }, { {0,0,0,0}, {255,201,60,255}, {232,67,30,255} }, 6,
     { s_flame[0], s_flame[1], s_flame[2], s_flame[3], s_flame[4], s_flame[5] } };
 
 static const char *const s_quotes[] = {
