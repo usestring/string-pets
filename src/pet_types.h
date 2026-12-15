@@ -50,14 +50,16 @@ typedef struct {
 } YarnSpriteData;
 
 #define PET_FX_MAX_FRAMES 8
+#define PET_FX_MAX_ANCHORS 2
 
-/* An effect a pet wears, with its own palette: the jetpack's flame, frames ordered short to long. Its top
- * row's center column sits on the wearer's sprite pixel (at_x, at_y), counted from the left and the top. */
+/* An effect a pet wears, with its own palette: the jetpack's flame, frames ordered short to long. One copy
+ * hangs from each anchor, one per nozzle: its top row's center column sits on the wearer's sprite pixel
+ * at[i], counted from the left and the top. */
 typedef struct {
     uint8_t width;
     uint8_t height;
-    uint8_t at_x;
-    uint8_t at_y;
+    uint8_t anchor_count;
+    struct { uint8_t x, y; } at[PET_FX_MAX_ANCHORS];
     PetRGBA palette[PET_MAX_PALETTE];
     uint8_t frame_count;
     const uint8_t *frames[PET_FX_MAX_FRAMES];

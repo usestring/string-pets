@@ -751,31 +751,50 @@ def cat_drag(kick):
     return finish(cv, [])
 
 
-# ---- hovering on the shop jetpack (side view, faces right; the engine mirrors it). The body sits two
-# columns back and two rows up from the trot so the tank clears the rump and its flame clears the hind
-# legs; the tail tucks up behind the tank with only its white tip showing. The flame is g_jet_flame below.
-JETPACK = [".sss.", "swsss", "swsss", "BBBBB", "sssss", "sssss", ".fff."]
-JET_NOZZLE = (3, 10)  # center column and the row under the nozzle, where the flame's top row goes
-JET_TAIL = [(7, 10), (6, 9), (5, 8), (5, 7), (5, 6), (5, 5), (5, 4), (5, 3), (4, 2), (4, 1)]
+# ---- flying the shop jetpack (front view, centered on column 13 like the sit). It hangs upright from the
+# pack: paws thrown up over its ears, forearms rising from behind its head, hind legs dangling apart. The
+# pack is two tanks on its back, one showing either side of the torso with its inner edge shaded where it
+# turns behind; the nozzles sit beside the hips, wide of the legs, and a g_jet_flame burns under each.
+# Blue straps and an amber buckle cross the chest. The tail stays behind the pack: drawn beside the raised
+# paws it read as a third arm. Every colour is already in CAT_PAL, which is full.
+JET_TANK = [".ss..", "swssm", "swssm", "BBBBm", "ssssm", "ssssm", ".fff."]  # the left one; the right mirrors it
+JET_BODY = [
+    "..fffff..",
+    ".mBwwwBm.",
+    "fmBwwwBmf",
+    "fmBBeBBmf",
+    "fmBmwmBmf",
+    "fffffffff",
+    ".fffffff.",
+]
+JET_ARM = [(6, 6), (5, 5), (5, 4), (4, 3)]  # the left forearm, up to its paw at (3..4, 1..2)
+JET_NOZZLES = [(6, 19), (20, 19)]  # center column and the row under each nozzle, where a flame's top row goes
 
 
-def cat_hover():
+def cat_hover(low):
+    """low: the paw ("left" or "right" on screen) that sits a pixel lower, so the two frames wiggle them in turn"""
     cv = Canvas(28, 24)
-    cat_tail(cv, JET_TAIL)
-    cv.mask(1, 3, JETPACK)
-    cv.mask(6, 10, SIDE_BODY)
-    for i, (x, b) in enumerate([(8, 21), (10, 22), (15, 21), (17, 22)]):  # legs hang loose
-        col = "m" if i % 2 else "f"
-        for yy in range(17, b):
-            cv.put(x, yy, col); cv.put(x + 1, yy, col)
-        cv.put(x, b, "w"); cv.put(x + 1, b, "w")
-    cat_head(cv, 14, 1)
+    cv.mask(4, 12, JET_TANK)
+    cv.mask(18, 12, [r[::-1] for r in JET_TANK])
+    for side in ("left", "right"):
+        X = (lambda x: x) if side == "left" else (lambda x: 26 - x)
+        dip = 1 if side == low else 0
+        for x, y in JET_ARM:
+            cv.put(X(x), y, "m")
+        for x in (3, 4):
+            cv.put(X(x), 1 + dip, "w"); cv.put(X(x), 2 + dip, "w")
+    cv.mask(9, 12, JET_BODY)
+    for x in (10, 15):  # hind legs
+        for yy in range(19, 22):
+            cv.put(x, yy, "f"); cv.put(x + 1, yy, "f")
+        cv.put(x, 22, "w"); cv.put(x + 1, 22, "w")
+    cat_head(cv, 7, 3)
     return finish(cv, [])
 
 
-# The jetpack's flame: white-hot at the nozzle, then pale yellow, yellow, orange, red edges and dark-red
-# tips. Ordered short to long, which the engine relies on: hovering picks among the first three, the
-# powered descent the middle three, braking after a toss the last three, in random order.
+# The jetpack's flame, one under each nozzle: white-hot at the nozzle, then pale yellow, yellow, orange, red
+# edges and dark-red tips. Ordered short to long, which the engine relies on: hovering picks among the first
+# three, the powered descent the middle three, braking after a toss the last three, in random order.
 FLAME_PAL = {"W": "#FFFBE8", "Y": "#FFE98A", "y": "#FFC93C", "o": "#FF8C1A", "r": "#E8431E", "d": "#9E1D12"}
 FLAMES = [
     [".WWW.", ".YWY.", ".yYy.", ".oyo.", "..r..", "..d.."],
@@ -805,7 +824,7 @@ cat_anims = {
                 cat_walk(0, TAIL_UP, eyes="wide", crouch=2, bat=True),
                 cat_walk(5, TAIL_CURL, eyes="happy", gdy=-2, mouth=True),
                 cat_walk(0, TAIL_UP, eyes="happy", mouth=True, fx=sparkle_fx(26, 10))],
-    "hover": [cat_hover()],
+    "hover": [cat_hover("right"), cat_hover("left")],
 }
 
 YARN_PAL = {"k": "#0F172A", "y": "#0647D4", "B": "#2E97FA", "Y": "#8CC8FF"}
@@ -830,7 +849,7 @@ def main():
     for P in PEOPLE:
         pets.append(compile_pet(P["id"], 24, 28, P["pal"], human_anims(P)))
     yarn = compile_yarn(YARN_PAL, YARN)
-    flame = compile_fx("jet_flame", FLAME_PAL, FLAMES, 5, 13, JET_NOZZLE)
+    flame = compile_fx("jet_flame", FLAME_PAL, FLAMES, 5, 13, JET_NOZZLES)
     emit_c_module(os.path.join(ROOT, "src/sprites_core_team.h"), os.path.join(ROOT, "src/sprites_core_team.c"),
                   "STRING_PETS_SPRITES_CORE_TEAM_H", pets, yarn, [flame])
     render_contact_sheet(os.path.join(ROOT, "art/preview_core_team.png"), pets, yarn, scale=4)
