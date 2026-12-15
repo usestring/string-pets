@@ -13,11 +13,27 @@ static NSString *first_name(const PetDefinition *def) {
 
 static double frand(double a, double b) { return a + (b - a) * (arc4random_uniform(1000000) / 1000000.0); }
 
+double pe_power_fps(double fps, BOOL dragging, BOOL lowPower, NSProcessInfoThermalState thermal) {
+    if (fps <= 0 || dragging) return fps;
+    /* heat comes from CPU work, so critical heat drops every rate, even if that starts the cheap cursor poll */
+    if (thermal >= NSProcessInfoThermalStateCritical) return 1;
+    if (!lowPower && thermal < NSProcessInfoThermalStateSerious) return fps;
+    /* halving a rate below PE_TICK_POLL_FPS would start the separate cursor poll: more wakeups, not fewer */
+    double lowest = fps >= PE_TICK_POLL_FPS ? PE_TICK_POLL_FPS : 1;
+    return MAX(lowest, fps / 2);
+}
+
+const char *pe_power_reason(BOOL lowPower, NSProcessInfoThermalState thermal) {
+    if (thermal >= NSProcessInfoThermalStateSerious) return "Hot";
+    return lowPower ? "Low Power" : NULL;
+}
+
 @implementation PetEngine {
     NSMutableArray<Pet *> *_pets;
     YarnBall *_yarn;
     dispatch_source_t _timer;
-    BOOL _suspended, _displayAsleep, _sessionInactive, _screenLocked, _yarnMoving;
+    BOOL _suspended, _displayAsleep, _sessionInactive, _screenLocked, _yarnMoving, _lowPower;
+    NSProcessInfoThermalState _thermal;
     double _lastScreenRefresh;
     double _interval, _lastTick, _nextAutoQuote, _socialCooldown;
     NSRect _scrFrame[8], _scrVis[8];
@@ -42,6 +58,12 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
         [dc addObserver:self selector:@selector(screenUnlocked:) name:@"com.apple.screenIsUnlocked" object:nil];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(screensChanged:)
                                                    name:NSApplicationDidChangeScreenParametersNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:)
+                                                   name:NSProcessInfoThermalStateDidChangeNotification object:nil];
+        if (@available(macOS 12.0, *))
+            [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(powerChanged:)
+                                                       name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+        [self readPowerState];
         [self scheduleAutoQuote];
         pw_overlay_setup(self);
     }
@@ -165,15 +187,36 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
 - (void)screenUnlocked:(NSNotification *)n { (void)n; _screenLocked = NO; [self updateCadence]; }
 - (void)screensChanged:(NSNotification *)n { (void)n; [self refreshScreens]; pw_overlay_rebuild(); [_yarn invalidateScreens]; for (Pet *p in _pets) [self dropPet:p]; _yarnMoving = YES; [self updateCadence]; }
 
+#pragma mark - Low Power Mode / heat
+
+- (void)readPowerState {
+    NSProcessInfo *pi = NSProcessInfo.processInfo;
+    _thermal = pi.thermalState;
+    _lowPower = NO;
+    if (@available(macOS 12.0, *)) _lowPower = pi.lowPowerModeEnabled;
+}
+/* both notifications can arrive on any thread: re-read on the main queue, where the engine runs */
+- (void)powerChanged:(NSNotification *)n {
+    (void)n;
+    __weak PetEngine *ws = self;
+    dispatch_async(dispatch_get_main_queue(), ^{ [ws readPowerState]; [ws updateCadence]; });
+}
+- (NSString *)powerReason {
+    const char *r = pe_power_reason(_lowPower, _thermal);
+    return r ? @(r) : nil;
+}
+
 #pragma mark - Timer cadence
 
 - (void)updateCadence {
     pw_tx_flush();
     double fps = 0;
+    BOOL dragging = NO;
     if (![self hidden] && _pets.count > 0) {
         fps = 1.0;
         if (_yarnMoving) fps = MAX(fps, (_yarn && [_yarn airborne]) ? 24 : 12);
         for (Pet *p in _pets) {
+            if (p->behavior == PB_DRAG) dragging = YES;
             switch (p->behavior) {
                 case PB_DRAG: case PB_FALL: fps = MAX(fps, 24); break;
                 case PB_WALK: case PB_CHEER: case PB_SPECIAL: fps = MAX(fps, 12); break;
@@ -182,6 +225,7 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
             }
         }
     }
+    fps = pe_power_fps(fps, dragging, _lowPower, _thermal);
     _currentFPS = fps;
     if (fps == 0) {
         pw_overlay_monitor_stop(); /* 0 pets or hidden: no cursor poll */
@@ -192,12 +236,12 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
     double interval = 1.0 / fps;
     if (interval != _interval) {
         _interval = interval;
-        double leeway = fps >= 24 ? 0.008 : fps >= 12 ? 0.015 : fps >= 3 ? 0.075 : 0.200;
+        double leeway = fps >= 24 ? 0.008 : fps >= 12 ? 0.015 : fps >= 8 ? 0.025 : fps >= 3 ? 0.075 : 0.200;
         dispatch_source_set_timer(_timer, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(interval * NSEC_PER_SEC)),
                                   (uint64_t)(interval * NSEC_PER_SEC), (uint64_t)(leeway * NSEC_PER_SEC));
     }
-    /* cursor poll >= 4 Hz: piggyback on the sim tick when it is fast enough, else a dedicated 4 Hz poll */
-    pw_overlay_monitor_start(fps < 8);
+    /* hover checks ride on a fast enough sim tick; slower ticks run the dedicated cursor poll */
+    pw_overlay_monitor_start(fps < PE_TICK_POLL_FPS);
     if (_suspended) { _lastTick = CACurrentMediaTime(); _suspended = NO; dispatch_resume(_timer); }
 }
 
@@ -274,32 +318,36 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
             [p advanceAnim:dt fps:10];
             return;
         case PB_FALL: {
-            double stepDt = MIN(dt, 0.05);
-            double prevY = p->y;
-            double g = 1800.0 * _scale / 3.0;
-            p->vy -= g * stepDt;
-            p->vx *= pow(0.65, stepDt);
-            p->x += p->vx * stepDt;
-            p->y += p->vy * stepDt;
-            if (fabs(p->vx) > 40) p->facingLeft = (p->vx < 0);
-            if (p->x < minX) { p->x = minX; p->vx = fabs(p->vx) * 0.45; }
-            if (p->x > maxX) { p->x = maxX; p->vx = -fabs(p->vx) * 0.45; }
-            double maxY = NSMaxY(vis) - sz.height;
-            if (p->y > maxY) {
-                p->y = maxY;
-                if (p->vy > 0) p->vy = -p->vy * 0.25;
+            /* substeps of at most 50 ms: a slower tick still simulates the full dt */
+            int steps = MAX(1, (int)ceil(dt / 0.05));
+            double stepDt = dt / steps;
+            for (int i = 0; i < steps && p->behavior == PB_FALL; i++) {
+                double prevY = p->y;
+                double g = 1800.0 * _scale / 3.0;
+                p->vy -= g * stepDt;
+                p->vx *= pow(0.65, stepDt);
+                p->x += p->vx * stepDt;
+                p->y += p->vy * stepDt;
+                if (fabs(p->vx) > 40) p->facingLeft = (p->vx < 0);
+                if (p->x < minX) { p->x = minX; p->vx = fabs(p->vx) * 0.45; }
+                if (p->x > maxX) { p->x = maxX; p->vx = -fabs(p->vx) * 0.45; }
+                double maxY = NSMaxY(vis) - sz.height;
+                if (p->y > maxY) {
+                    p->y = maxY;
+                    if (p->vy > 0) p->vy = -p->vy * 0.25;
+                }
+                double top, pmin, pmax, floorY = NSMinY(vis);
+                if (_perching && p->vy < 0 && wp_find_landing(prevY, p->y, p->x + sz.width / 2, &top, &pmin, &pmax) &&
+                    top > floorY + 20 && top < NSMaxY(vis) - sz.height * 0.5) {
+                    p->perched = YES; p->perchTop = top; p->perchMinX = pmin; p->perchMaxX = pmax; p->perchCheck = 10;
+                    p->y = top; p->vx = p->vy = 0;
+                    [self enter:p behavior:PB_SIT duration:frand(4, 10)];
+                } else if (p->y <= floorY) {
+                    p->y = floorY; p->vx = p->vy = 0; p->perched = NO;
+                    [self enter:p behavior:PB_IDLE duration:_benchMode ? 0 : frand(0.8, 2)];
+                }
             }
-            double top, pmin, pmax, floorY = NSMinY(vis);
-            if (_perching && p->vy < 0 && wp_find_landing(prevY, p->y, p->x + sz.width / 2, &top, &pmin, &pmax) &&
-                top > floorY + 20 && top < NSMaxY(vis) - sz.height * 0.5) {
-                p->perched = YES; p->perchTop = top; p->perchMinX = pmin; p->perchMaxX = pmax; p->perchCheck = 10;
-                p->y = top; p->vx = p->vy = 0;
-                [self enter:p behavior:PB_SIT duration:frand(4, 10)];
-            } else if (p->y <= floorY) {
-                p->y = floorY; p->vx = p->vy = 0; p->perched = NO;
-                [self enter:p behavior:PB_IDLE duration:_benchMode ? 0 : frand(0.8, 2)];
-            }
-            [p advanceAnim:stepDt fps:10];
+            if (p->behavior == PB_FALL) [p advanceAnim:dt fps:10];
             return;
         }
         default: break;
@@ -431,7 +479,7 @@ static double frand(double a, double b) { return a + (b - a) * (arc4random_unifo
         if (p.bubble.visible) [p.bubble followRect:[p frameRect]];
     }
     pw_tx_flush();
-    if (_currentFPS >= 8) pw_overlay_poll(); /* poll timer is paused at these rates */
+    if (_currentFPS >= PE_TICK_POLL_FPS) pw_overlay_poll(); /* poll timer is paused at these rates */
     [self updateCadence];
     _tickNanos += clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0;
 }
