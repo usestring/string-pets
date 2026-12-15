@@ -7,6 +7,7 @@ Website: [pet.usestring.ai](https://pet.usestring.ai)
 Pure Objective-C/C (AppKit + QuartzCore). Zero Electron, zero WebView, zero runtime dependencies.
 
 - **CPU:** `0.30%` walking (12 FPS) · `0.12%` idle (3 FPS) · `0.08%` asleep (1 FPS) · `0.0%` when screen is locked
+- **Low Power Mode or a hot Mac:** walking (8 FPS) · idle (1.5 FPS) · 1 FPS when critically hot
 - **Memory:** `9.6 MB` (2 pets) · `11.7 MB` (all 18 pets at once)
 - **App size:** `~140 KB` zipped (`arm64` + `x86_64` universal)
 

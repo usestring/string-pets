@@ -83,7 +83,9 @@ static const MBGroup kGroups[] = {
     rm_snapshot(&now);
     RMDelta d = rm_delta(&_last, &now);
     _last = now;
-    NSMenuItem *fp = [m addItemWithTitle:[NSString stringWithFormat:@"CPU: %.1f%% · RAM: %.0f MB · %.1f FPS", d.cpu_percent, d.phys_mb, _engine.currentFPS]
+    NSString *why = _engine.powerReason;
+    NSMenuItem *fp = [m addItemWithTitle:[NSString stringWithFormat:@"CPU: %.1f%% · RAM: %.0f MB · %.1f FPS%@", d.cpu_percent, d.phys_mb, _engine.currentFPS,
+                                                                    why ? [NSString stringWithFormat:@" (%@)", why] : @""]
                                   action:nil keyEquivalent:@""];
     fp.enabled = NO;
     [m addItem:NSMenuItem.separatorItem];

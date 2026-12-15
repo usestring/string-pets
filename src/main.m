@@ -27,7 +27,30 @@ static int selftest(void) {
         if (!d->quotes || d->quotes->count == 0) { printf("FAIL %s quotes\n", ids[i]); fails++; }
     }
     if (g_yarn_sprite.size != PET_YARN_SIZE || g_yarn_sprite.frame_count == 0) { printf("FAIL yarn\n"); fails++; }
-    printf("selftest: %d pets, %d failures\n", (int)g_all_pets_count, fails);
+    /* Low Power Mode / heat: normal rate (falling, walking, idle, asleep, stopped) -> rate in each state */
+    static const double rates[5] = { 24, 12, 3, 1, 0 };
+    static const struct { BOOL low; NSProcessInfoThermalState heat; double want[5]; const char *why; } power[] = {
+        { NO, NSProcessInfoThermalStateNominal, { 24, 12, 3, 1, 0 }, NULL },
+        { NO, NSProcessInfoThermalStateFair, { 24, 12, 3, 1, 0 }, NULL },
+        { YES, NSProcessInfoThermalStateNominal, { 12, 8, 1.5, 1, 0 }, "Low Power" },
+        { NO, NSProcessInfoThermalStateSerious, { 12, 8, 1.5, 1, 0 }, "Hot" },
+        { YES, NSProcessInfoThermalStateSerious, { 12, 8, 1.5, 1, 0 }, "Hot" },
+        { NO, NSProcessInfoThermalStateCritical, { 1, 1, 1, 1, 0 }, "Hot" },
+        { YES, NSProcessInfoThermalStateCritical, { 1, 1, 1, 1, 0 }, "Hot" },
+    };
+    const size_t nPower = sizeof(power) / sizeof(power[0]);
+    for (size_t k = 0; k < nPower; k++) {
+        int low = power[k].low;
+        long heat = (long)power[k].heat;
+        for (int r = 0; r < 5; r++) {
+            double got = pe_power_fps(rates[r], NO, power[k].low, power[k].heat);
+            if (got != power[k].want[r]) { printf("FAIL power low=%d heat=%ld: %.1f FPS -> %.1f, want %.1f\n", low, heat, rates[r], got, power[k].want[r]); fails++; }
+        }
+        if (pe_power_fps(24, YES, power[k].low, power[k].heat) != 24) { printf("FAIL power low=%d heat=%ld: drag slowed\n", low, heat); fails++; }
+        const char *why = pe_power_reason(power[k].low, power[k].heat), *want = power[k].why;
+        if ((why && want) ? strcmp(why, want) != 0 : why != want) { printf("FAIL power low=%d heat=%ld: reason %s\n", low, heat, why ? why : "none"); fails++; }
+    }
+    printf("selftest: %d pets, %zu power states, %d failures\n", (int)g_all_pets_count, nPower, fails);
     return fails ? 1 : 0;
 }
 

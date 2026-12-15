@@ -90,29 +90,35 @@
 
 - (BOOL)step:(double)dt {
     if (dragging) return YES;
-    double stepDt = MIN(dt, 0.05);
-    NSRect vis = [self visibleFrame];
-    double r = [self ballSize] / 2, floor = NSMinY(vis) + r;
-    double g = 700.0 * _scale;
-    if (y > floor + 0.5 || vy > 0) vy -= g * stepDt;
-    x += vx * stepDt;
-    y += vy * stepDt;
-    if (x < NSMinX(vis) + r) { x = NSMinX(vis) + r; vx = fabs(vx) * 0.7; }
-    if (x > NSMaxX(vis) - r) { x = NSMaxX(vis) - r; vx = -fabs(vx) * 0.7; }
-    if (y > NSMaxY(vis) - r) { y = NSMaxY(vis) - r; if (vy > 0) vy = -vy * 0.5; }
-    if (y <= floor) {
-        y = floor;
-        vy = (fabs(vy) > 40.0 * _scale) ? -vy * 0.55 : 0;
-        vx *= pow(0.3, stepDt);
-        if (fabs(vx) < 4) vx = 0;
+    /* substeps of at most 50 ms: a slower tick still simulates the full dt */
+    int steps = MAX(1, (int)ceil(dt / 0.05));
+    double stepDt = dt / steps;
+    BOOL moving = YES;
+    for (int i = 0; i < steps && moving; i++) {
+        NSRect vis = [self visibleFrame];
+        double r = [self ballSize] / 2, floor = NSMinY(vis) + r;
+        double g = 700.0 * _scale;
+        if (y > floor + 0.5 || vy > 0) vy -= g * stepDt;
+        x += vx * stepDt;
+        y += vy * stepDt;
+        if (x < NSMinX(vis) + r) { x = NSMinX(vis) + r; vx = fabs(vx) * 0.7; }
+        if (x > NSMaxX(vis) - r) { x = NSMaxX(vis) - r; vx = -fabs(vx) * 0.7; }
+        if (y > NSMaxY(vis) - r) { y = NSMaxY(vis) - r; if (vy > 0) vy = -vy * 0.5; }
+        if (y <= floor) {
+            y = floor;
+            vy = (fabs(vy) > 40.0 * _scale) ? -vy * 0.55 : 0;
+            vx *= pow(0.3, stepDt);
+            if (fabs(vx) < 4) vx = 0;
+        }
+        _roll += fabs(vx) * stepDt;
+        double step = 2.0 * _scale;
+        if (_roll >= step) { _frame = (_frame + (vx >= 0 ? 1 : 3) * (int)(_roll / step)) % 4; _roll = fmod(_roll, step); }
+        double sp = hypot(vx, vy);
+        _tailOn = sp > 45; /* resting/slow ball stays pure pixel art */
+        if (_tailOn) _tailAngle = round(atan2(-vy, -vx) / (M_PI / 4)) * (M_PI / 4); /* 8 pixel-art directions */
+        moving = sp > 0.5 || y > floor + 0.5;
     }
-    _roll += fabs(vx) * stepDt;
-    double step = 2.0 * _scale;
-    if (_roll >= step) { _frame = (_frame + (vx >= 0 ? 1 : 3) * (int)(_roll / step)) % 4; _roll = fmod(_roll, step); }
-    double sp = hypot(vx, vy);
-    _tailOn = sp > 45; /* resting/slow ball stays pure pixel art */
-    if (_tailOn) _tailAngle = round(atan2(-vy, -vx) / (M_PI / 4)) * (M_PI / 4); /* 8 pixel-art directions */
-    return sp > 0.5 || y > floor + 0.5;
+    return moving;
 }
 
 - (void)render {

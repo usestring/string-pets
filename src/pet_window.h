@@ -33,13 +33,12 @@ void pw_overlay_setup(id<PetInteractionDelegate> delegate);
 void pw_overlay_rebuild(void);
 CALayer *pw_overlay_root_for(NSPoint globalPoint, NSPoint *screenOrigin);
 void pw_overlay_update_hover(void);
-/* Per-tick: poll cursor, install the global mouse-moved monitor ONLY while the cursor is near a pet
- * (so moving the mouse elsewhere on screen never wakes the app), then refresh click-through. */
+/* Per-tick: read the cursor position, then refresh click-through. */
 void pw_overlay_poll(void);
-/* Dedicated 4 Hz cursor poll (decoupled from the sim tick so sleeping/sitting pets take a click at
- * normal mouse speed). start: idempotent, resumes the poll. stop: suspends the poll, removes the
- * global monitor and makes every overlay click-through again. Engine calls stop whenever fps == 0. */
-void pw_overlay_monitor_start(BOOL ownTimer); /* ownTimer=NO: caller's >=8 FPS tick calls pw_overlay_poll() itself */
+/* Dedicated 10 Hz cursor poll (PW_POLL_SEC; decoupled from the sim tick so sleeping/sitting pets take a
+ * click at normal mouse speed). start: idempotent, resumes the poll. stop: suspends the poll and makes
+ * every overlay click-through again. Engine calls stop whenever fps == 0. */
+void pw_overlay_monitor_start(BOOL ownTimer); /* ownTimer=NO: the caller's tick polls instead (PE_TICK_POLL_FPS) */
 void pw_overlay_monitor_stop(void);
 
 @interface Pet : NSObject {
