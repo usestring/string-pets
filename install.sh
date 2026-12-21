@@ -5,6 +5,8 @@
 # Options:
 #   --no-launch   Install without launching StringPets.app afterwards
 #   --me <id>     Set your default personal pet id (see `string-pets list`)
+# The installer sends its OS version and CPU type (`uname -srm`) to pet.usestring.ai to count installs.
+# Set DO_NOT_TRACK=1 to turn that off.
 set -euo pipefail
 
 REPO="${STRING_PETS_REPO:-usestring/string-pets}"
@@ -28,6 +30,13 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+# Tells pet.usestring.ai which OS this is, so installs can be counted by OS. It runs before the macOS
+# check to count the other systems too, can't fail an install, and gives up after 2 seconds.
+if [ -z "${DO_NOT_TRACK:-}" ]; then
+    curl -fsS -m 2 -o /dev/null -A "string-pets-installer ($(uname -srm))" \
+        https://pet.usestring.ai/download 2>/dev/null || true
+fi
 
 if [ "$(uname -s)" != "Darwin" ]; then
     echo "error: String Pets is a native macOS app (requires macOS 11+)." >&2
