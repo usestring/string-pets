@@ -29,6 +29,8 @@ curl -fsSL https://pet.usestring.ai/download | bash
 
 This installs `~/Applications/StringPets.app` and the `string-pets` CLI, runs `--selftest`, and launches the app in the menu bar (String Cat + Rohit by default; change with `string-pets me <id>`).
 
+The installer sends its OS version and CPU type (`uname -srm`) to pet.usestring.ai so we can count installs by OS. To turn that off, run `curl -fsSL https://pet.usestring.ai/download | DO_NOT_TRACK=1 bash`.
+
 ## CLI
 
 ```bash
